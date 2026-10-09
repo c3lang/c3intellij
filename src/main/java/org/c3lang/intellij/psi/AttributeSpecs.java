@@ -125,7 +125,6 @@ public final class AttributeSpecs
         addArgs("stackprobe", Target.FUNCTION);
         addArgs("stackprotector", Target.FUNCTION);
         addArgs("stackprotection", Target.FUNCTION);
-        add("structlike", false, Target.TYPEDEF, Target.ALIAS);
         addSet("tag", true, withUserTypes(Target.FUNCTION, Target.METHOD, Target.MACRO, Target.PARAM, Target.MEMBER, Target.GLOBAL, Target.VAR));
         add("test", false, Target.MODULE_SECTION, Target.FUNCTION);
         addArgs("wasm", Target.FUNCTION, Target.GLOBAL, Target.CONST);

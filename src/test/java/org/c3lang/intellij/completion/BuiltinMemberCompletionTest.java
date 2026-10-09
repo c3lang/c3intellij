@@ -43,8 +43,10 @@ public class BuiltinMemberCompletionTest extends BasePlatformTestCase
             }
             """);
         assertTrue("typeid inner, got: " + lookup, lookup.contains("inner"));
-        assertTrue("typeid kindof, got: " + lookup, lookup.contains("kindof"));
-        assertTrue("typeid sizeof, got: " + lookup, lookup.contains("sizeof"));
+        assertTrue("typeid kind, got: " + lookup, lookup.contains("kind"));
+        assertTrue("typeid size, got: " + lookup, lookup.contains("size"));
+        assertFalse("no kindof (removed in 0.8), got: " + lookup, lookup.contains("kindof"));
+        assertFalse("no sizeof (removed in 0.8), got: " + lookup, lookup.contains("sizeof"));
     }
 
     public void testIntMethods()
@@ -92,17 +94,20 @@ public class BuiltinMemberCompletionTest extends BasePlatformTestCase
 
     public void testTypeNameProperties()
     {
+        // C3 0.8 moved type properties from dot to `::` (`int.sizeof` is an
+        // error, `int::size` works).
         List<String> lookup = complete("""
             module test;
             fn void foo()
             {
-                int.<caret>
+                int::<caret>
             }
             """);
-        assertTrue("sizeof, got: " + lookup, lookup.contains("sizeof"));
+        assertTrue("size, got: " + lookup, lookup.contains("size"));
         assertTrue("min, got: " + lookup, lookup.contains("min"));
         assertTrue("max, got: " + lookup, lookup.contains("max"));
         assertTrue("typeid, got: " + lookup, lookup.contains("typeid"));
+        assertFalse("no sizeof (removed in 0.8), got: " + lookup, lookup.contains("sizeof"));
     }
 
     public void testStructTypeNameProperties()
@@ -115,11 +120,12 @@ public class BuiltinMemberCompletionTest extends BasePlatformTestCase
             }
             fn void foo()
             {
-                Foo.<caret>
+                Foo::<caret>
             }
             """);
         assertTrue("members, got: " + lookup, lookup.contains("members"));
-        assertTrue("sizeof, got: " + lookup, lookup.contains("sizeof"));
+        assertTrue("size, got: " + lookup, lookup.contains("size"));
+        assertFalse("no sizeof (removed in 0.8), got: " + lookup, lookup.contains("sizeof"));
     }
 
     public void testVectorSwizzle()

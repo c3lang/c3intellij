@@ -18,9 +18,9 @@ public class ComptimeAliasTest extends BasePlatformTestCase
     {
         assertNoErrors("""
             module test;
-            alias CInt = $typefrom(signed_int_from_bitsize($$C_INT_SIZE));
-            alias CUInt = $typefrom(unsigned_int_from_bitsize($$C_INT_SIZE));
-            alias CShort = $typefrom(signed_int_from_bitsize($$C_SHORT_SIZE));
+            alias CInt = $Typefrom(signed_int_from_bitsize($$C_INT_SIZE));
+            alias CUInt = $Typefrom(unsigned_int_from_bitsize($$C_INT_SIZE));
+            alias CShort = $Typefrom(signed_int_from_bitsize($$C_SHORT_SIZE));
             fn void take(CInt c) {}
             fn void foo()
             {
@@ -38,7 +38,7 @@ public class ComptimeAliasTest extends BasePlatformTestCase
     {
         List<HighlightInfo> errors = errorsWithText(check("""
             module test;
-            alias CInt = $typefrom(signed_int_from_bitsize($$C_INT_SIZE));
+            alias CInt = $Typefrom(signed_int_from_bitsize($$C_INT_SIZE));
             fn void foo()
             {
                 CInt x = "s";
@@ -54,7 +54,7 @@ public class ComptimeAliasTest extends BasePlatformTestCase
         String longTarget = windows ? "int" : "long";
         assertNoErrors("""
             module test;
-            alias CLong = $typefrom(signed_int_from_bitsize($$C_LONG_SIZE));
+            alias CLong = $Typefrom(signed_int_from_bitsize($$C_LONG_SIZE));
             fn void take_long(REPLACEME v) {}
             fn void foo()
             {
@@ -68,7 +68,7 @@ public class ComptimeAliasTest extends BasePlatformTestCase
     {
         assertNoErrors("""
             module test;
-            alias CChar = $typefrom($$C_CHAR_IS_SIGNED ? ichar.typeid : char.typeid);
+            alias CChar = $Typefrom($$C_CHAR_IS_SIGNED ? ichar::typeid : char::typeid);
             fn void take(CChar c) {}
             fn void foo()
             {
@@ -82,8 +82,8 @@ public class ComptimeAliasTest extends BasePlatformTestCase
     {
         assertNoErrors("""
             module test;
-            alias TAlias = $typefrom(int.typeid);
-            alias UAlias = $typefrom("uint");
+            alias TAlias = $Typefrom(int::typeid);
+            alias UAlias = $Typefrom("uint");
             fn void foo()
             {
                 TAlias a = 1;
@@ -100,8 +100,8 @@ public class ComptimeAliasTest extends BasePlatformTestCase
             faultdef NEGATIVE_VALUE;
             macro String to_integer(self, $Type, int base = 10)
             {
-                if ($Type.min == 0) return NEGATIVE_VALUE~;
-                usz size = $Type.sizeof;
+                if ($Type::min == 0) return NEGATIVE_VALUE~;
+                sz size = $Type::size;
                 $Type base_used = ($Type)base;
                 if (base == 10) return ($Type)0;
                 $Type value = 0;
@@ -125,7 +125,7 @@ public class ComptimeAliasTest extends BasePlatformTestCase
     {
         assertNoErrors("""
             module test;
-            alias CInt = $typefrom(signed_int_from_bitsize($$C_INT_SIZE));
+            alias CInt = $Typefrom(signed_int_from_bitsize($$C_INT_SIZE));
             typedef Errno @constinit = inline CInt;
             fn void errno_set(Errno e)
             {

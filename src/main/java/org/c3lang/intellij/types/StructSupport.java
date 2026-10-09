@@ -113,7 +113,7 @@ public final class StructSupport
         }
         C3StructDeclaration declaration = preferModule(declarations, contextModule);
         if (declaration == null || declaration.getStructBody() == null) return null;
-        if (hasAnyAttribute(declaration, "compact", "overlap", "structlike")) return null;
+        if (hasAnyAttribute(declaration, "compact", "overlap")) return null;
         String key = declaration.getTypeName().getText().strip() + "@"
             + (ModuleName.from(declaration) != null ? ModuleName.from(declaration).getValue() : "");
         if (!visiting.add(key)) return null;

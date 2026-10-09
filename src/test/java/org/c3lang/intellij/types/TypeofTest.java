@@ -17,8 +17,8 @@ public class TypeofTest extends BasePlatformTestCase
             module test;
             macro void fetch_example(int* ptr)
             {
-                $typeof(*ptr) old_value;
-                $typeof(*ptr) new_value;
+                $Typeof(*ptr) old_value;
+                $Typeof(*ptr) new_value;
                 old_value = 1;
                 new_value = old_value;
                 int x = old_value;
@@ -39,7 +39,7 @@ public class TypeofTest extends BasePlatformTestCase
             module test;
             macro void fetch_example(int* ptr)
             {
-                $typeof(*ptr) old_value;
+                $Typeof(*ptr) old_value;
                 old_value = "s";
             }
             """), "Cannot assign 'String' to 'int'.");
@@ -53,8 +53,8 @@ public class TypeofTest extends BasePlatformTestCase
             module test;
             macro void fetch_example(int* ptr)
             {
-                $typeof(*ptr) old_value;
-                old_value = bitcast(1, $typeof(*ptr));
+                $Typeof(*ptr) old_value;
+                old_value = bitcast(1, $Typeof(*ptr));
             }
             fn int bitcast(int x, $Type t);
             """))

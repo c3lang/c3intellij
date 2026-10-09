@@ -203,13 +203,13 @@ public class LambdaTest extends BasePlatformTestCase
     public void testLambdaHashParamInParamTypeOk()
     {
         // A `#`-macro-parameter inside a lambda parameter type
-        // (`$typeof(#array[0])`) is folded before lambda analysis: c3c
+        // (`$Typeof(#array[0])`) is folded before lambda analysis: c3c
         // accepts it, so it must not be flagged as a capture.
         assertNoErrors("""
             module test;
             macro typeid @predicate_fn(#array) @const
             {
-                return $typeof(fn bool ($typeof(#array[0]) a, usz index = 0) => true).typeid;
+                return $Typeof(fn bool ($Typeof(#array[0]) a, usz index = 0) => true)::typeid;
             }
             fn void test()
             {
@@ -226,7 +226,7 @@ public class LambdaTest extends BasePlatformTestCase
             module test;
             macro typeid @pred3($Type) @const
             {
-                return $typeof(fn bool ($Type a) => true).typeid;
+                return $Typeof(fn bool ($Type a) => true)::typeid;
             }
             fn void test()
             {
@@ -243,7 +243,7 @@ public class LambdaTest extends BasePlatformTestCase
             module test;
             macro typeid @predicate_fn(#array) @const
             {
-                return $typeof(fn bool (int a) => a == #array[0]).typeid;
+                return $Typeof(fn bool (int a) => a == #array[0])::typeid;
             }
             """), "Cannot capture '#array'");
         assertEquals("Expected one error, got: " + errors, 1, errors.size());

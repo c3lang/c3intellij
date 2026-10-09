@@ -37,14 +37,14 @@ public class StreamRegressionTest extends BasePlatformTestCase
         assertTrue("Parse errors in stream.c3: " + errors.subList(0, Math.min(10, errors.size())), errors.isEmpty());
     }
 
-    public void testIszKeywordParsesAsType()
+    public void testSzKeywordParsesAsType()
     {
         myFixture.configureByText("main.c3", """
             module test;
 
             interface InStream
             {
-            \tfn usz? seek(isz offset, Seek seek) @optional;
+            \tfn usz? seek(sz offset, Seek seek) @optional;
             }
             """);
 

@@ -222,7 +222,7 @@ public class CallCheckTest extends BasePlatformTestCase
             }
             macro Map* Map.tinit(&self, ..., uint capacity = 4, float load_factor = 0.5)
             {
-                return self.init_with_key_values(1, $vasplat, capacity: capacity, load_factor: load_factor);
+                return self.init_with_key_values(1, ...$vaarg, capacity: capacity, load_factor: load_factor);
             }
             """);
 
@@ -370,12 +370,12 @@ public class CallCheckTest extends BasePlatformTestCase
 
     public void testDifferentComputedArraySizeStillError()
     {
-        // `uint[8]` does not convert to `uint[BLOCK_SIZE/uint.sizeof]`
+        // `uint[8]` does not convert to `uint[BLOCK_SIZE/uint::size]`
         // (== 16): computed inequality must still report.
         myFixture.configureByText("main.c3", """
             module test;
             const BLOCK_SIZE = 64;
-            fn void transform(uint[BLOCK_SIZE/uint.sizeof] input)
+            fn void transform(uint[BLOCK_SIZE/uint::size] input)
             {
             }
             fn void foo()
@@ -414,7 +414,7 @@ public class CallCheckTest extends BasePlatformTestCase
     public void testComputedArraySizeParamOk()
     {
         // Mirrors RipeMd.transform: `uint[16]` converts to
-        // `uint[BLOCK_SIZE/uint.sizeof]` when the sizes evaluate equal.
+        // `uint[BLOCK_SIZE/uint::size]` when the sizes evaluate equal.
         myFixture.configureByText("main.c3", """
             module test;
             const BLOCK_SIZE = 64;
@@ -422,7 +422,7 @@ public class CallCheckTest extends BasePlatformTestCase
             {
                 uint[16] buffer;
             }
-            fn void transform(uint[BLOCK_SIZE/uint.sizeof] input)
+            fn void transform(uint[BLOCK_SIZE/uint::size] input)
             {
             }
             fn void RipeMd.update(&self)
@@ -736,7 +736,7 @@ public class CallCheckTest extends BasePlatformTestCase
             macro void call_log(LogPriority prio, LogCategory category, String fmt, args...)
             {
             }
-            macro void info(String fmt, ..., LogCategory category = default_category) => call_log(INFO, category, fmt, $vasplat);
+            macro void info(String fmt, ..., LogCategory category = default_category) => call_log(INFO, category, fmt, ...$vaarg);
             fn void foo()
             {
                 info("hello");
@@ -772,8 +772,8 @@ public class CallCheckTest extends BasePlatformTestCase
             macro void call_log(LogPriority prio, LogCategory category, String fmt, args...)
             {
             }
-            macro void info(String fmt, ..., LogCategory category = default_category) => call_log(INFO, category, fmt, $vasplat);
-            macro void error(String fmt, ..., LogCategory category = default_category) => call_log(ERROR, category, fmt, $vasplat);
+            macro void info(String fmt, ..., LogCategory category = default_category) => call_log(INFO, category, fmt, ...$vaarg);
+            macro void error(String fmt, ..., LogCategory category = default_category) => call_log(ERROR, category, fmt, ...$vaarg);
             """);
         myFixture.addFileToProject("cpu.c3", """
             module cpu;

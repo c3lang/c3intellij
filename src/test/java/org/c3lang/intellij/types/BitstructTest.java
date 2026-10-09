@@ -138,13 +138,13 @@ public class BitstructTest extends BasePlatformTestCase
         assertEquals("Expected one error, got: " + errors, 1, errors.size());
     }
 
-    public void testSizeofUsesBacking()
+    public void testSizeUsesBacking()
     {
         assertNoErrors(HEADER + """
             fn void foo()
             {
-                usz z = Sb.sizeof;
-                usz a = Sb.alignof;
+                sz z = Sb::size;
+                sz a = Sb::alignment;
             }
             """);
     }

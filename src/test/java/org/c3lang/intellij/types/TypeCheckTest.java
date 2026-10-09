@@ -314,15 +314,30 @@ public class TypeCheckTest extends BasePlatformTestCase
             """);
     }
 
-    public void testUszToIszSameWidthOk()
+    public void testUszToSzSameWidthError()
     {
+        // C3 0.8 removed implicit signed <-> unsigned conversions (`isz` was
+        // renamed to `sz`): same-width `usz` -> `sz` needs an explicit cast.
+        List<HighlightInfo> errors = errorsWithText(check("""
+            module test;
+            fn void foo(usz u, sz s)
+            {
+                sz a = u;
+                usz b = s;
+            }
+            """), "Cannot assign");
+        assertEquals("Expected two errors, got: " + errors, 2, errors.size());
+    }
+
+    public void testSzLongSameTypeOk()
+    {
+        // `sz` is `long`: assignments between them are fine.
         assertNoTypeErrors("""
             module test;
-            fn void take(isz x) {}
-            fn void foo(usz u)
+            fn void foo(sz s, long l)
             {
-                take(u);
-                isz i = u;
+                long a = s;
+                sz b = l;
             }
             """);
     }
@@ -1340,11 +1355,11 @@ public class TypeCheckTest extends BasePlatformTestCase
             struct Type { int x; }
             fn void foo()
             {
-                typeid id = int.typeid;
+                typeid id = int::typeid;
                 uptr a = (uptr)id;
                 iptr b = (iptr)id;
                 usz c = (usz)id;
-                isz d = (isz)id;
+                sz d = (sz)id;
                 ulong e = (ulong)id;
                 void* f = (void*)id;
                 Type* g = (Type*)id;
@@ -1357,11 +1372,11 @@ public class TypeCheckTest extends BasePlatformTestCase
             struct Type { int x; }
             fn void foo()
             {
-                typeid id = int.typeid;
+                typeid id = int::typeid;
                 uptr a = (uptr)id;
                 iptr b = (iptr)id;
                 usz c = (usz)id;
-                isz d = (isz)id;
+                sz d = (sz)id;
                 ulong e = (ulong)id;
                 void* f = (void*)id;
                 Type* g = (Type*)id;
@@ -1379,7 +1394,7 @@ public class TypeCheckTest extends BasePlatformTestCase
             module test;
             fn void foo()
             {
-                typeid id = int.typeid;
+                typeid id = int::typeid;
                 int a = (int)id;
             }
             """), "smaller than a pointer");
@@ -1388,7 +1403,7 @@ public class TypeCheckTest extends BasePlatformTestCase
             module test;
             fn void foo()
             {
-                typeid id = int.typeid;
+                typeid id = int::typeid;
                 String s = (String)id;
             }
             """), "You cannot cast 'typeid' to 'String'");
@@ -1419,7 +1434,7 @@ public class TypeCheckTest extends BasePlatformTestCase
             module test;
             fn void foo()
             {
-                typeid id = int.typeid;
+                typeid id = int::typeid;
                 uptr x = id;
                 void* p = id;
             }
@@ -1474,10 +1489,11 @@ public class TypeCheckTest extends BasePlatformTestCase
             fn void foo(any arg)
             {
                 typeid inner = arg.type.inner;
-                usz size = inner.sizeof;
+                sz size = inner.size;
                 void* data_ptr = arg.ptr;
                 String* temp = arg.ptr;
-                if (arg.type.kindof == 1) return;
+                if (arg.type.kind == arg.type.kind) return;
+                if (arg.type.has_equals) return;
             }
             """);
     }
@@ -1585,7 +1601,7 @@ public class TypeCheckTest extends BasePlatformTestCase
 
     public void testTypePropertySizeofOk()
     {
-        // `Header.sizeof` on the struct name (not a value) is a comptime
+        // `Header::size` on the struct name (not a value) is a comptime
         // constant: narrowing follows its value like c3c does.
         assertNoTypeErrors("""
             module test;
@@ -1601,11 +1617,11 @@ public class TypeCheckTest extends BasePlatformTestCase
             }
             fn void foo()
             {
-                uint pos = Header.sizeof;
-                usz a = Header.alignof;
-                usz m = int.max;
-                typeid t = Header.typeid;
-                uint s = Outer.sizeof;
+                uint pos = Header::size;
+                sz a = Header::alignment;
+                int m = int::max;
+                typeid t = Header::typeid;
+                uint s = Outer::size;
             }
             """);
     }
@@ -1661,7 +1677,7 @@ public class TypeCheckTest extends BasePlatformTestCase
             }
             fn void foo()
             {
-                uint pos = Big.sizeof;
+                uint pos = Big::size;
             }
             """), "does not fit in type 'uint'");
         assertEquals("Expected one error, got: " + errors, 1, errors.size());

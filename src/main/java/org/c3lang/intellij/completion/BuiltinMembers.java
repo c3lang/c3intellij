@@ -20,16 +20,18 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Built-in dot-completions that need no declaration lookup: fields of
+ * Built-in completions that need no declaration lookup: fields of
  * {@code any} ({@code .ptr}, {@code .type}), slice fields ({@code .ptr},
  * {@code .len}), vector swizzling, scalar methods verified against the
  * compiler ({@code popcount}, {@code floor}, {@code is_digit}, ...), and
- * type properties on type names ({@code int.sizeof}, {@code Foo.members},
+ * type properties on type names ({@code int::size}, {@code Foo::members},
  * ...) plus {@code typeid} values ({@code arg.type.inner}).
  *
- * <p>Every entry here was probed against {@code c3c}: values never expose
- * type properties ({@code i.sizeof} is an error), methods that do not exist
- * ({@code byteswap}, {@code is_nan}, {@code abs} on floats) are excluded.
+ * <p>Every entry here was probed against {@code c3c} 0.8: type properties
+ * use {@code ::} (dot-form like {@code int.sizeof} is an error), values
+ * never expose type properties ({@code i.sizeof} is an error), methods
+ * that do not exist ({@code byteswap}, {@code is_nan}, {@code abs} on
+ * floats) are excluded.
  */
 public final class BuiltinMembers
 {
@@ -65,12 +67,14 @@ public final class BuiltinMembers
         {
             return List.of(
                 field("inner", "typeid"),
-                field("kindof", "TypeKind"),
-                field("sizeof", "usz"),
-                field("len", "usz"),
+                field("kind", "TypeKind"),
+                field("size", "sz"),
+                field("alignment", "sz"),
+                field("len", "sz"),
                 field("names", "String[]"),
-                field("parentof", "typeid"),
-                field("typeid", "typeid"));
+                field("name", "String"),
+                field("has_equals", "bool"),
+                field("is_ordered", "bool"));
         }
         if (TypeChecker.isSliceType(clean) || shortName.equals("String"))
         {
@@ -78,7 +82,7 @@ public final class BuiltinMembers
             if (element == null || element.isEmpty()) return List.of();
             return List.of(
                 field("ptr", element + "*"),
-                field("len", "usz"));
+                field("len", "sz"));
         }
         TypeChecker.VectorInfo vector = TypeChecker.parseVector(clean);
         if (vector != null)
@@ -101,8 +105,13 @@ public final class BuiltinMembers
     }
 
     /**
-     * Completions for a type-name receiver, e.g. {@code int} in
-     * {@code int.sizeof} or {@code Foo} in {@code Foo.members}.
+     * Completions for a type-name receiver after {@code ::}, e.g. {@code int}
+     * in {@code int::size} or {@code Foo} in {@code Foo::members}. C3 0.8
+     * moved type properties from dot to {@code ::} and renamed them
+     * ({@code sizeof} to {@code size}, {@code alignof} to {@code alignment},
+     * {@code kindof} to {@code kind}, {@code nameof} to {@code name},
+     * {@code is_eq} to {@code has_equals}); every name below was verified
+     * against {@code c3c} 0.8.
      */
     public static @NotNull List<Item> forTypeName(@NotNull String receiverText, @NotNull Project project)
     {
@@ -114,15 +123,13 @@ public final class BuiltinMembers
             || shortName.equals("null") || shortName.equals("true") || shortName.equals("false")) return List.of();
 
         List<Item> result = new ArrayList<>();
-        result.add(field("sizeof", "usz"));
-        result.add(field("alignof", "usz"));
+        result.add(field("size", "sz"));
+        result.add(field("alignment", "sz"));
         result.add(field("typeid", "typeid"));
-        result.add(field("kindof", "TypeKind"));
-        result.add(field("qnameof", "String"));
-        result.add(field("nameof", "String"));
-        result.add(field("parentof", "typeid"));
-        result.add(method("is_eq", "(other)", "bool"));
-        result.add(method("is_ordered", "()", "bool"));
+        result.add(field("kind", "TypeKind"));
+        result.add(field("name", "String"));
+        result.add(field("has_equals", "bool"));
+        result.add(field("is_ordered", "bool"));
 
         if (TypeChecker.isIntegerType(clean) || TypeChecker.isFloatType(clean)
             || shortName.equals("char") || shortName.equals("ichar"))
@@ -133,7 +140,7 @@ public final class BuiltinMembers
         }
         if (TypeChecker.parseVector(clean) != null || TypeChecker.parseArray(clean) != null)
         {
-            result.add(field("len", "usz"));
+            result.add(field("len", "sz"));
             result.add(field("inner", "typeid"));
             return result;
         }
@@ -154,17 +161,14 @@ public final class BuiltinMembers
                     if (parent instanceof C3StructDeclaration)
                     {
                         result.add(field("members", "ident[]"));
-                        result.add(field("membersof", "type[]"));
-                        result.add(field("names", "String[]"));
-                        result.add(field("inner", "typeid"));
                         return result;
                     }
                     if (parent instanceof C3EnumDeclaration)
                     {
+                        result.add(field("members", "ident[]"));
                         result.add(field("names", "String[]"));
-                        result.add(field("values", "usz[]"));
-                        result.add(field("elements", "usz"));
-                        result.add(field("len", "usz"));
+                        result.add(field("values", shortName + "[]"));
+                        result.add(field("len", "sz"));
                         return result;
                     }
                 }
@@ -198,11 +202,12 @@ public final class BuiltinMembers
         {
             return switch (member)
             {
-                case "inner", "parentof" -> "typeid";
-                case "sizeof", "alignof", "len", "elements", "min", "max" -> "usz";
-                case "nameof", "qnameof" -> "String";
-                case "kindof" -> "TypeKind";
-                case "typeid" -> "typeid";
+                case "inner" -> "typeid";
+                case "size", "alignment", "len" -> "sz";
+                case "name" -> "String";
+                case "names" -> "String[]";
+                case "kind" -> "TypeKind";
+                case "has_equals", "is_ordered" -> "bool";
                 default -> null;
             };
         }
@@ -211,7 +216,7 @@ public final class BuiltinMembers
             String element = shortName.equals("String") ? "char" : TypeChecker.arrayElementType(clean);
             if (element == null || element.isEmpty()) return null;
             if (member.equals("ptr")) return element + "*";
-            if (member.equals("len")) return "usz";
+            if (member.equals("len")) return "sz";
             return null;
         }
         TypeChecker.VectorInfo vector = TypeChecker.parseVector(clean);
@@ -286,9 +291,9 @@ public final class BuiltinMembers
     private static @NotNull List<Item> intMethods(@NotNull String self)
     {
         return List.of(
-            method("popcount", "()", "uint"),
-            method("clz", "()", "uint"),
-            method("ctz", "()", "uint"),
+            method("popcount", "()", "int"),
+            method("clz", "()", "int"),
+            method("ctz", "()", "int"),
             method("rotl", "(shift)", self),
             method("rotr", "(shift)", self),
             method("overflow_add", "(other)", self + "?"),

@@ -195,18 +195,13 @@ public final class TailExprCompletionContributor extends CompletionProvider<Comp
 		}
 		if (segments.length == 0 || segments[0].isEmpty()) return;
 
-		String rootName = plainSegmentName(segments[0]);
-		if (rootName == null) return;
 		String rootType = receiverRawType(lookupTarget);
 		if (rootType == null)
 		{
-			// Possibly a type name (`int.sizeof`): only for a bare single
-			// segment, anything else is an unresolvable expression.
-			if (segments.length == 1 && rootName.equals(chain.strip()))
-			{
-				BuiltinMembers.addTo(scopedResult,
-					BuiltinMembers.forTypeName(chain.strip(), parameters.getPosition().getProject()));
-			}
+			// Unresolvable expression root: no builtin completions here.
+			// Type properties use `::` since C3 0.8 (see
+			// TypeCompletionContributor); enum/fault constants and methods
+			// come from the index-backed contributors.
 			return;
 		}
 		String current = rootType;

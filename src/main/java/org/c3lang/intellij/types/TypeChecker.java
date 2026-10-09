@@ -85,7 +85,7 @@ import org.c3lang.intellij.psi.C3TryUnwrap;
 import org.c3lang.intellij.psi.C3TryUnwrapChain;
 import org.c3lang.intellij.psi.C3TryUnwrapMixin;
 import org.c3lang.intellij.psi.C3Type;
-import org.c3lang.intellij.psi.C3TypeExpr;
+import org.c3lang.intellij.psi.C3TypeAccessExpr;
 import org.c3lang.intellij.psi.C3TypeName;
 import org.c3lang.intellij.psi.C3TypedefDecl;
 import org.c3lang.intellij.psi.C3TypedefType;
@@ -140,7 +140,6 @@ public final class TypeChecker
         INT_TYPES.put("iptr", new int[]{64, 1});
         INT_TYPES.put("uptr", new int[]{64, 0});
         INT_TYPES.put("sz", new int[]{64, 1});
-        INT_TYPES.put("isz", new int[]{64, 1});
         INT_TYPES.put("usz", new int[]{64, 0});
 
         FLOAT_TYPES.put("float16", 16);
@@ -551,7 +550,7 @@ public final class TypeChecker
     {
         return switch (shortName(normalize(typeName)))
         {
-            case "iptr", "uptr", "sz", "isz", "usz", "long", "ulong" -> true;
+            case "iptr", "uptr", "sz", "usz", "long", "ulong" -> true;
             default -> false;
         };
     }
@@ -866,7 +865,7 @@ public final class TypeChecker
         if (isComptimeNumericLenient(target, source, project, contextModule)) return null;
         // Fixed arrays and vectors of equal length accept each other even
         // when the size is spelled differently (`uint[16]` vs
-        // `uint[BLOCK_SIZE/uint.sizeof]`).
+        // `uint[BLOCK_SIZE/uint::size]`).
         if (arrayTypesEqualSize(target, source.getName(), project, contextModule)) return null;
 
         // Resolve type aliases (and typedefs for literals / inline typedef sources).
@@ -1273,9 +1272,9 @@ public final class TypeChecker
 
     /**
      * Whether two array/vector types have the same element type and equal
-     * lengths, e.g. {@code uint[16]} and {@code uint[BLOCK_SIZE/uint.sizeof]}.
+     * lengths, e.g. {@code uint[16]} and {@code uint[BLOCK_SIZE/uint::size]}.
      * Lengths compare textually, numerically, or by evaluating constant
-     * expressions (literals, {@code const} values, {@code T.sizeof},
+     * expressions (literals, {@code const} values, {@code T::size},
      * {@code +-* / %} with parentheses).
      */
     static boolean arrayTypesEqualSize(
@@ -1319,7 +1318,7 @@ public final class TypeChecker
     /**
      * Evaluates a constant size expression to a number: integer literals
      * (decimal/hex/binary with underscores), {@code const} values by name,
-     * {@code T.sizeof} for primitives and pointers, and {@code +-* / %}
+     * {@code T::size} for primitives and pointers, and {@code +-* / %}
      * arithmetic with parentheses. Anything else (unknown names, method
      * calls, overflow) yields {@code null}. Depth-bounded and dumb-safe.
      */
@@ -1381,9 +1380,18 @@ public final class TypeChecker
         }
         Long literal = parseSizeLiteral(clean);
         if (literal != null) return literal;
-        if (clean.endsWith(".sizeof"))
+        // C3 0.8 moved type properties from dot to `::` (`uint::size`).
+        // Only primitives resolve here; anything else (e.g. a qualified
+        // `const` that happens to end in `::size`) falls through below.
+        int scope = clean.lastIndexOf("::");
+        if (scope >= 0)
         {
-            return primitiveSizeof(clean.substring(0, clean.length() - 7).strip());
+            String prop = clean.substring(scope + 2).strip();
+            if (prop.equals("size") || prop.equals("alignment"))
+            {
+                Long primitive = primitiveSizeof(clean.substring(0, scope).strip());
+                if (primitive != null) return primitive;
+            }
         }
         if (clean.matches("[A-Za-z_][A-Za-z_0-9.:]*"))
         {
@@ -1450,7 +1458,7 @@ public final class TypeChecker
     }
 
     /**
-     * Size of a primitive type in bytes ({@code uint.sizeof} is 4), or
+     * Size of a primitive type in bytes ({@code uint::size} is 4), or
      * {@code null} when not statically known here (structs, aliases, ...).
      */
     private static @Nullable Long primitiveSizeof(@NotNull String typeName)
@@ -1615,7 +1623,7 @@ public final class TypeChecker
         if (source.getKind() == InferredType.Kind.INT || source.getKind() == InferredType.Kind.CHAR) return true;
         String shortSource = shortName(stripOptional(normalize(source.getName())));
         return isIntegerName(shortSource)
-            || shortSource.equals("usz") || shortSource.equals("isz")
+            || shortSource.equals("usz")
             || shortSource.equals("uptr") || shortSource.equals("iptr");
     }
 
@@ -2175,12 +2183,15 @@ public final class TypeChecker
             // `char` is an 8-bit unsigned integer.
             return shortBase.equals("char") && fitsUnsigned(source.getIntValue(), 8);
         }
-        // Implicit widening: a value of a narrower (or equally wide) integer
-        // type converts to the target, regardless of signedness. Narrowing a
-        // wider integer type needs an explicit cast.
+        // C3 0.8 removed implicit signed <-> unsigned conversions: widening
+        // to a strictly wider integer converts regardless of signedness
+        // (small unsigned types promote to int), but same-width conversions
+        // need identical signedness and narrowing needs an explicit cast
+        // (c3c: "'uint' cannot implicitly be narrowed to 'int'").
         int sourceWidth = intWidth(shortName(source.getName()));
         if (sourceWidth < 0) return false;
-        return targetWidth >= sourceWidth;
+        if (targetWidth != sourceWidth) return targetWidth > sourceWidth;
+        return intSigned(shortBase) == intSigned(shortName(source.getName()));
     }
 
     private static boolean floatAssignable(@NotNull String base, @NotNull InferredType source)
@@ -2201,7 +2212,7 @@ public final class TypeChecker
         // may lose precision, which the compiler accepts).
         String shortSource = shortName(source.getName());
         return intWidth(shortSource) >= 0
-            || shortSource.equals("usz") || shortSource.equals("isz")
+            || shortSource.equals("usz")
             || shortSource.equals("uptr") || shortSource.equals("iptr");
     }
 
@@ -2214,6 +2225,19 @@ public final class TypeChecker
         int[] bits = INT_TYPES.get(shortName);
         if (bits != null) return bits[0];
         if (shortName.equals("char")) return 8;
+        return -1;
+    }
+
+    /**
+     * Signedness flag of an integer type name ({@code 1} signed,
+     * {@code 0} unsigned, {@code -1} not an integer), mirroring
+     * {@link #intWidth} for the C3 0.8 same-width conversion rule.
+     */
+    private static int intSigned(@NotNull String shortName)
+    {
+        int[] bits = INT_TYPES.get(shortName);
+        if (bits != null) return bits[1];
+        if (shortName.equals("char")) return 0;
         return -1;
     }
 
@@ -2298,6 +2322,7 @@ public final class TypeChecker
         if (expr instanceof C3PathConstExpr pathConst) return inferPathConst(pathConst, depth);
         if (expr instanceof C3CallExpr call) return inferCall(call, depth);
         if (expr instanceof C3EnumAccessExpr enumAccess) return inferEnumAccess(enumAccess);
+        if (expr instanceof C3TypeAccessExpr typeAccess) return inferTypeAccess(typeAccess, depth);
         if (expr instanceof C3CompoundInitExpr compoundInit) return kindOf(compoundInit.getType().getText());
         if (expr instanceof C3InitListExpr initList) return inferInitList(initList, depth);
         return null;
@@ -3072,24 +3097,16 @@ public final class TypeChecker
      * Built-in member types that need no declaration lookup: the two fields
      * of {@code any} ({@code .ptr} is {@code void*}, {@code .type} is
      * {@code typeid}) and the reflection properties available on a
-     * {@code typeid} value (both compile-time on a type name and run-time on
-     * a {@code typeid} variable, e.g. {@code arg.type.inner}).
+     * {@code typeid} value (e.g. {@code arg.type.inner}).
+     * Type-name properties ({@code Header::size}) use {@code ::} since C3 0.8
+     * and are handled by {@link #inferTypeAccess}; dot-form properties
+     * ({@code Header.sizeof}) no longer exist.
      * Pure inference, no index access.
      */
     private static @Nullable InferredType builtinMemberType(
             @NotNull C3Expr receiver, @Nullable String member, int depth)
     {
         if (member == null || depth >= MAX_DEPTH) return null;
-        // `.sizeof`/`.alignof` on a type name (`Header.sizeof`) are
-        // compile-time constants: with a computable layout they infer as
-        // literals, so narrowing follows values exactly like c3c
-        // (`uint pos = Header.sizeof` is fine for small structs). This runs
-        // before receiver inference, which yields nothing for type receivers.
-        if (member.equals("sizeof") || member.equals("alignof"))
-        {
-            InferredType constant = typePropertyConstant(receiver, member);
-            if (constant != null) return constant;
-        }
         InferredType receiverType = infer(receiver, depth + 1);
         if (receiverType == null) return null;
         String clean = stripOptional(normalize(receiverType.getName()));
@@ -3102,92 +3119,83 @@ public final class TypeChecker
         if (!shortName(clean).equals("typeid")) return null;
         return switch (member)
         {
-            // typeid-valued properties.
-            case "inner", "parentof" -> kindOf("typeid");
-            // Integer-valued properties (sizes, lengths, bounds).
-            case "sizeof", "alignof", "len", "elements", "min", "max" -> kindOf("usz");
+            // typeid-valued properties (verified against c3c 0.8).
+            case "inner" -> kindOf("typeid");
+            // Integer-valued properties (sizes, lengths). C3 0.8 reports
+            // them as `sz` (`$Typeof(s.len)` is `long`, i.e. `sz`).
+            case "size", "alignment", "len" -> kindOf("sz");
             // String-valued properties.
-            case "nameof", "qnameof" -> kindOf("String");
-            // Anything else (kindof enum, membersof, methods, ...) is a real
-            // type but unmodelled here: unknown, not an error.
+            case "name" -> kindOf("String");
+            case "names" -> kindOf("String[]");
+            // Kind enum property.
+            case "kind" -> kindOf("TypeKind");
+            // Bool-valued properties.
+            case "has_equals", "is_ordered" -> kindOf("bool");
+            // Anything else (kind enum, min/max/values/members on unknown
+            // underlying types, methods, ...) is a real type but unmodelled
+            // here: unknown, not an error.
             default -> null;
         };
     }
 
     /**
-     * Compile-time value of {@code .sizeof}/`.alignof`} on a type-name
-     * receiver, or {@code null} when the receiver is a value (runtime
-     * {@code typeid}, ordinary variables) or the layout is not computable.
-     * Unknown layouts fall back to the plain {@code usz} type upstream.
+     * C3 0.8 type-property access ({@code Header::size}, {@code Color::len}):
+     * dot-form properties ({@code Header.sizeof}) were removed, only
+     * {@code ::} remains. Every name below was verified against
+     * {@code c3c} 0.8.4; anything else yields {@code null} (unknown, not an
+     * error) and is left to reference resolution.
+     * Pure inference, no index access.
      */
-    private static @Nullable InferredType typePropertyConstant(
-            @NotNull C3Expr receiver,
-            @NotNull String member)
+    private static @Nullable InferredType inferTypeAccess(@NotNull C3TypeAccessExpr access, int depth)
     {
-        String typeText = typeNameOf(receiver);
-        if (typeText == null) return null;
-        Layout layout;
+        if (depth >= MAX_DEPTH) return null;
+        String member;
+        String typeText;
         try
         {
-            layout = layoutOf(typeText, receiver.getProject(), ModuleName.from(receiver), 0, new HashSet<>());
-        }
-        catch (Exception e)
-        {
-            return null;
-        }
-        if (layout == null) return null;
-        long value = member.equals("sizeof") ? layout.size() : layout.align();
-        return InferredType.intLiteral(BigInteger.valueOf(value), "usz");
-    }
-
-    /**
-     * The named type when the receiver expression denotes a type rather than
-     * a value: a path resolving to a type declaration, or a primitive
-     * keyword. Anything else (variables, calls, runtime {@code typeid}
-     * values) is not a type context.
-     */
-    private static @Nullable String typeNameOf(@NotNull C3Expr receiver)
-    {
-        // `Header.sizeof` parses the receiver as a type expression: it is a
-        // type by construction.
-        if (receiver instanceof C3TypeExpr typeExpr)
-        {
-            String text = typeExpr.getText();
-            if (text != null && !text.isBlank()) return text.strip();
-            return null;
-        }
-        if (!(receiver instanceof C3PathIdentExpr pathExpr) || pathExpr.getPathIdent().getPath() != null) return null;
-        String text = pathExpr.getPathIdent().getText();
-        if (text == null || text.isBlank()) return null;
-        String clean = text.strip();
-        if (!clean.matches("[A-Za-z_][A-Za-z_0-9.:]*")) return null;
-        // A resolved value (local, parameter, function, ...) is not a type.
-        try
-        {
-            PsiElement resolved = pathExpr.getPathIdent().getReference().resolve();
-            if (resolved instanceof C3TypeName) return clean;
-            if (resolved != null) return null;
+            member = access.getAccessIdent().getNameIdent();
+            C3Type type = access.getType();
+            typeText = type != null ? type.getText() : null;
         }
         catch (Exception ignored)
         {
             return null;
         }
-        // Unresolved primitives (`int`, `uint`, ...) never declare anything.
-        String shortName = shortName(clean);
-        if (INT_TYPES.containsKey(shortName) || FLOAT_TYPES.containsKey(shortName)
-            || shortName.equals("char") || shortName.equals("ichar") || shortName.equals("bool")
-            || shortName.equals("any") || shortName.equals("typeid") || shortName.equals("fault")
-            || shortName.equals("String") || shortName.equals("ZString") || shortName.equals("void")) return clean;
-        // Otherwise the name must declare a type somewhere.
-        try
+        if (member == null || member.isBlank() || typeText == null || typeText.isBlank()) return null;
+        member = member.strip();
+        String clean = normalize(typeText).strip();
+        // Compile-time constants with computable layouts, so narrowing
+        // follows values exactly like c3c (`usz pos = Header::size` is fine
+        // for small structs). Anything uncomputable falls back to `sz`.
+        if (member.equals("size") || member.equals("alignment"))
         {
-            if (!org.c3lang.intellij.index.InterfaceService.INSTANCE
-                .findTypeDeclarations(FullyQualifiedName.parse(clean), receiver.getProject()).isEmpty()) return clean;
+            try
+            {
+                Layout layout = layoutOf(clean, access.getProject(), ModuleName.from(access), 0, new HashSet<>());
+                if (layout != null)
+                {
+                    return InferredType.intLiteral(
+                        BigInteger.valueOf(member.equals("size") ? layout.size() : layout.align()), "sz");
+                }
+            }
+            catch (Exception ignored)
+            {
+            }
+            return kindOf("sz");
         }
-        catch (Exception ignored)
+        return switch (member)
         {
-        }
-        return null;
+            // Bounds carry the operand's own type (`int::min` is `int`).
+            case "min", "max" -> kindOf(clean);
+            case "len" -> kindOf("sz");
+            case "typeid", "inner" -> kindOf("typeid");
+            case "kind" -> kindOf("TypeKind");
+            case "name" -> kindOf("String");
+            case "names" -> kindOf("String[]");
+            case "values" -> kindOf(clean + "[]");
+            case "has_equals", "is_ordered" -> kindOf("bool");
+            default -> null;
+        };
     }
 
     record Layout(long size, long align)

@@ -31,6 +31,7 @@ import org.c3lang.intellij.psi.C3PathIdent;
 import org.c3lang.intellij.psi.C3PathIdentExpr;
 import org.c3lang.intellij.psi.C3PsiElement;
 import org.c3lang.intellij.psi.C3Type;
+import org.c3lang.intellij.psi.C3TypeAccessExpr;
 import org.c3lang.intellij.psi.C3TypeFullyQualifiedNamePsiElement;
 import org.c3lang.intellij.psi.C3TypeName;
 import org.c3lang.intellij.psi.C3Types;
@@ -61,6 +62,7 @@ public final class TypeCompletionContributor extends CompletionProvider<Completi
         psiElement().inside(C3Path.class),
         psiElement().inside(C3Type.class),
         psiElement().inside(C3BaseType.class),
+        psiElement().inside(C3TypeAccessExpr.class),
         psiElement(C3Types.TYPE_IDENT),
         psiElement().inside(C3FnParameterList.class)
     );
@@ -82,6 +84,10 @@ public final class TypeCompletionContributor extends CompletionProvider<Completi
         }
 
         PsiElement pos = parameters.getPosition();
+        if (handleTypePropertyCompletion(pos, result))
+        {
+            return;
+        }
         C3Path path = findPrecedingPath(pos);
 
         C3ModuleDefinition moduleDefinition = CompletionExtensionsKt.getModuleDefinition(parameters);
@@ -93,6 +99,65 @@ public final class TypeCompletionContributor extends CompletionProvider<Completi
         }
 
         handleUnqualifiedCompletion(parameters, moduleDefinition, result);
+    }
+
+    /**
+     * Type properties after {@code ::} ({@code int::size}): C3 0.8 moved them
+     * from dot access, so they are offered here instead of the dot-driven
+     * tail contributor. Only fires for actual type qualifiers (primitive
+     * keywords or declared types); module paths fall through to the import
+     * logic below. Every property name comes from
+     * {@link BuiltinMembers#forTypeName}, verified against {@code c3c} 0.8.
+     */
+    private static boolean handleTypePropertyCompletion(
+            @NotNull PsiElement pos,
+            @NotNull CompletionResultSet result)
+    {
+        C3TypeAccessExpr typeAccess;
+        try
+        {
+            typeAccess = PsiTreeUtil.getParentOfType(pos, C3TypeAccessExpr.class);
+        }
+        catch (Exception ignored)
+        {
+            return false;
+        }
+        if (typeAccess == null || typeAccess.getType() == null) return false;
+        String qualifier;
+        try
+        {
+            qualifier = typeAccess.getType().getText();
+        }
+        catch (Exception ignored)
+        {
+            return false;
+        }
+        if (qualifier == null || qualifier.isBlank()) return false;
+        qualifier = qualifier.strip();
+        if (!isTypeQualifier(qualifier, pos)) return false;
+        if (pos.getProject() == null) return false;
+        BuiltinMembers.addTo(result, BuiltinMembers.forTypeName(qualifier, pos.getProject()));
+        return true;
+    }
+
+    /**
+     * Whether {@code qualifier} in {@code qualifier::<caret>} names a type
+     * (primitive keyword or declared struct/enum/typedef/alias) rather than
+     * a module path.
+     */
+    private static boolean isTypeQualifier(@NotNull String qualifier, @NotNull PsiElement pos)
+    {
+        if (C3KeywordCompletionContributor.PRIMITIVE_TYPES.contains(qualifier)) return true;
+        if (pos.getProject() == null || com.intellij.openapi.project.DumbService.isDumb(pos.getProject())) return false;
+        try
+        {
+            return !InterfaceService.INSTANCE
+                .findTypeDeclarations(FullyQualifiedName.parse(qualifier), pos.getProject()).isEmpty();
+        }
+        catch (Exception ignored)
+        {
+            return false;
+        }
     }
 
     private static @Nullable C3Path findPrecedingPath(@NotNull PsiElement pos)

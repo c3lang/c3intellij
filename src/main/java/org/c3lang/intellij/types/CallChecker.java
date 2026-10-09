@@ -352,7 +352,7 @@ public final class CallChecker
      * Whether the call arguments fit the candidate's parameters: every named
      * argument names a real parameter, and the positional count covers the
      * required parameters without overflowing a non-variadic list. Splat
-     * forwards ({@code $vasplat}) and trailing blocks are lenient: their
+     * forwards ({@code ...$vaarg}) and trailing blocks are lenient: their
      * exact shape is validated by the full match, not by selection.
      */
     private static boolean arityFits(
@@ -706,7 +706,7 @@ public final class CallChecker
             C3Expr expr = arg.getExpr();
             if (expr != null && isVaargForward(expr))
             {
-                // `$vasplat` / `$vaarg[...]` forward the caller's variadics:
+                // `...$vaarg` / `$vaarg[...]` forward the caller's variadics:
                 // they fill the callee's `...`, not a positional slot.
                 result.add(new ArgInfo(arg, null, false, true, expr, arg));
                 continue;
@@ -717,16 +717,16 @@ public final class CallChecker
     }
 
     /**
-     * A variadic forward (`$vasplat`, `$vaarg[...]`, `$vaexpr...`): passes the
-     * caller's variadics into the callee's `...`, not into a positional slot.
+     * A variadic forward (`...$vaarg`, `$vaarg[...]`): passes the caller's
+     * variadics into the callee's `...`, not into a positional slot.
+     * (`$vasplat`/`$vaexpr` were removed in C3 0.8.)
      */
     private static boolean isVaargForward(@NotNull C3Expr expr)
     {
         String text = expr.getText();
         if (text == null) return false;
         String clean = text.strip();
-        if (clean.equals("$vasplat") || clean.startsWith("$vasplat ")
-            || clean.startsWith("$vaarg") || clean.startsWith("$vaexpr")) return true;
+        if (clean.startsWith("$vaarg")) return true;
         // `$vaarg[i]` parses as an indexed access: check the base.
         C3Expr base = expr;
         while (base instanceof C3CallExpr call && call.getCallExprTail() == null) break;

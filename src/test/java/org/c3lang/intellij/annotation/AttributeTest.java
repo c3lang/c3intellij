@@ -262,13 +262,16 @@ public class AttributeTest extends BasePlatformTestCase
         assertEquals("Expected one discard warning, got: " + warnings, 1, warnings.size());
     }
 
-    public void testExternAndStructlikeAreKnown()
+    public void testRemovedAttributesAreErrors()
     {
-        assertNoAttributeErrors("""
+        // `@extern` and `@structlike` were removed in C3 0.8: the `extern`
+        // keyword stays, but the attributes are unknown.
+        List<HighlightInfo> errors = errorsWithText(check("""
             module test;
             extern fn void debugBreak() @extern("DebugBreak");
             typedef Time @structlike = long;
-            """);
+            """), "Unknown attribute");
+        assertEquals("Expected two errors, got: " + errors, 2, errors.size());
     }
 
     public void testTestOnOptionalReturnOk()

@@ -25,15 +25,15 @@ public final class C3CompileTimeCompletionContributor extends CompletionProvider
 		"$assert", "$case", "$default", "$defined",
 		"$echo", "$else", "$embed", "$exec",
 		"$expand", "$endfor", "$endforeach", "$endif",
-		"$endswitch", "$eval", "$error", "$for",
-		"$foreach", "$if", "$include", "$stringify",
+		"$endswitch", "$eval", "$error", "$feat", "$for",
+		"$foreach", "$if", "$include", "$reflect", "$stringify",
 		"$switch", "$vaarg", "$Typefrom", "$Typeof"
 	);
 
 	private static final Set<String> CT_DIRECTIVES_WITH_ARGS = Set.of(
 		"$assert", "$defined", "$echo", "$embed", "$exec",
-		"$expand", "$eval", "$error", "$include", "$stringify",
-		"$vaarg", "$Typefrom", "$Typeof", "$if", "$for",
+		"$expand", "$eval", "$error", "$feat", "$include", "$reflect",
+		"$stringify", "$vaarg", "$Typefrom", "$Typeof", "$if", "$for",
 		"$foreach", "$switch"
 	);
 
