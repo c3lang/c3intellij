@@ -1347,6 +1347,10 @@ public class C3Annotator implements Annotator
 
     private static boolean isNoreturnCall(@NotNull C3CallExpr call)
     {
+        // Builtin `@noreturn` macros (unreachable, abort, unsupported) are
+        // visible without any import: the call diverges even when no stdlib
+        // is indexed to resolve them.
+        if (TypeChecker.isBuiltinNoreturnCallee(call)) return true;
         C3CallablePsiElement target;
         try
         {

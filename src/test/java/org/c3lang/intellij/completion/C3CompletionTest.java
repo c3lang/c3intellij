@@ -402,6 +402,9 @@ public class C3CompletionTest extends BasePlatformTestCase
 			}
 			""");
 
+		// Auto-import completion is index-backed: wait out dumb mode, which
+		// on a fresh CI sandbox outlives the test body start.
+		com.intellij.testFramework.DumbModeTestUtils.waitForSmartMode(getProject(), true);
 		myFixture.completeBasic();
 		List<String> lookupStrings = myFixture.getLookupElementStrings();
 		assertNotNull("Lookup strings should not be null", lookupStrings);

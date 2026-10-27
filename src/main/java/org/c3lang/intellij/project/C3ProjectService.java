@@ -279,6 +279,19 @@ public final class C3ProjectService implements PersistentStateComponent<C3Projec
 			}
 		}
 
+		// Test environment: the Gradle build fetches the C3 stdlib
+		// (fetchC3Std) and exposes it via -Dc3.std.root when no compiler is
+		// installed. Without this the std:: module tests find nothing.
+		if (paths.isEmpty())
+		{
+			String testStdlib = org.c3lang.intellij.C3StdLibRootsProvider.normalizePath(
+				System.getProperty("c3.std.root", ""));
+			if (testStdlib != null && java.nio.file.Files.isDirectory(java.nio.file.Path.of(testStdlib)))
+			{
+				paths.add(testStdlib);
+			}
+		}
+
 		return List.copyOf(paths);
 	}
 

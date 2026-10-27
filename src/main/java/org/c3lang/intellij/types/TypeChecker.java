@@ -2114,6 +2114,10 @@ public final class TypeChecker
     private static boolean isNoreturnCall(@Nullable C3Expr expr)
     {
         if (!(expr instanceof C3CallExpr call)) return false;
+        // Builtin `@noreturn` macros (unreachable, abort, unsupported) are
+        // part of the language: they are visible without any import, so the
+        // call diverges even when no stdlib is indexed to resolve them.
+        if (isBuiltinNoreturnCallee(call)) return true;
         C3CallablePsiElement callable;
         try
         {
@@ -2140,6 +2144,24 @@ public final class TypeChecker
         }
         return false;
     }
+
+    /**
+     * Whether the callee is a bare call of one of the builtin `@noreturn`
+     * macros (`unreachable`, `abort`, `unsupported` — verified against
+     * {@code c3c} 0.8.4 / {@code std::core::builtin_panic}). Only plain
+     * `name(...)` calls count: a shadowing user declaration would be
+     * resolved through the index path instead.
+     */
+    public static boolean isBuiltinNoreturnCallee(@NotNull C3CallExpr call)
+    {
+        C3Expr callee = call.getExpr();
+        if (!(callee instanceof C3PathIdentExpr pathExpr)) return false;
+        if (pathExpr.getPathIdent() == null || pathExpr.getPathIdent().getPath() != null) return false;
+        String name = pathExpr.getPathIdent().getNameIdent();
+        return BUILTIN_NORETURN_MACROS.contains(name);
+    }
+
+    private static final Set<String> BUILTIN_NORETURN_MACROS = Set.of("unreachable", "abort", "unsupported");
 
     /**
      * Whether a type name carries the Optional suffix (`T?`, old syntax `T!`).

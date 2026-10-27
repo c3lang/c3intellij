@@ -19,6 +19,9 @@ public class InterfaceServiceTest extends BasePlatformTestCase
             }
             """);
         myFixture.doHighlighting();
+        // Index-backed lookups need a smart project: on a fresh CI sandbox
+        // indexing finishes after the test body starts.
+        com.intellij.testFramework.DumbModeTestUtils.waitForSmartMode(getProject(), true);
 
         List<C3TypeName> declarations = InterfaceService.INSTANCE.findModuleTypeDeclarations(
             "std::collections::list", myFixture.getProject());
@@ -38,6 +41,9 @@ public class InterfaceServiceTest extends BasePlatformTestCase
             }
             """);
         myFixture.doHighlighting();
+        // Index-backed lookups need a smart project: on a fresh CI sandbox
+        // indexing finishes after the test body starts.
+        com.intellij.testFramework.DumbModeTestUtils.waitForSmartMode(getProject(), true);
 
         List<C3CallablePsiElement> callables = InterfaceService.INSTANCE.findModuleCallables(
             "std::io", myFixture.getProject());

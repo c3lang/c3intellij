@@ -145,6 +145,10 @@ public class BuiltinMemberCompletionTest extends BasePlatformTestCase
     private @NotNull List<String> complete(@NotNull String code)
     {
         myFixture.configureByText("main.c3", code);
+        // Index-backed contributors (dumb-mode gate) must see a smart
+        // project: on a fresh CI sandbox indexing finishes after the test
+        // code starts, otherwise completions silently vanish.
+        com.intellij.testFramework.DumbModeTestUtils.waitForSmartMode(getProject(), true);
         myFixture.completeBasic();
         List<String> lookup = myFixture.getLookupElementStrings();
         assertNotNull("Lookup should not be null", lookup);

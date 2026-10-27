@@ -116,6 +116,7 @@ public final class AttributeChecks
             case "simd" -> checkSimd(owner, attribute, holder);
             case "dynamic" -> checkDynamic(owner, attribute, holder);
             case "winmain" -> checkWinMain(owner, target, holder, attribute);
+            case "operator", "operator_r", "operator_s" -> checkOperatorArg(attribute, name, holder);
             default -> {}
         }
     }    private static @NotNull PsiElement nameAnchor(@NotNull C3Attribute attribute)
@@ -170,6 +171,40 @@ public final class AttributeChecks
                 .create();
         }
     }
+
+    /**
+     * {@code @operator(op)}: comparison operators other than {@code ==} and
+     * {@code <} cannot be overloaded since C3 0.8 — they are derived from
+     * those two (c3c 0.8.4: "For comparisons, use '<' and '==', other
+     * comparison operations will be derived from those.").
+     */
+    private static void checkOperatorArg(
+            @NotNull C3Attribute attribute, @NotNull String name, @NotNull AnnotationHolder holder)
+    {
+        C3AttributeParamList params;
+        try
+        {
+            params = attribute.getAttributeParamList();
+        }
+        catch (Exception e)
+        {
+            return;
+        }
+        if (params == null) return;
+        String arg = params.getText().strip();
+        if (arg.equals("==") || arg.equals("<")) return;
+        if (COMPARISON_OPERATORS.contains(arg))
+        {
+            holder.newAnnotation(
+                    HighlightSeverity.ERROR,
+                    "'" + name + "' is not needed for comparisons; define '<' and '==', the rest is derived.")
+                .range(nameAnchor(attribute))
+                .create();
+        }
+    }
+
+    private static final Set<String> COMPARISON_OPERATORS =
+        Set.of("!=", "<=", ">=", ">", "lt", "gt", "le", "ge");
 
     /**
      * {@code test}/{@code benchmark} functions take no arguments and return

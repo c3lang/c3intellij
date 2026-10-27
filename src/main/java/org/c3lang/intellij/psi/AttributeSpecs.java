@@ -85,7 +85,8 @@ public final class AttributeSpecs
         add("dynamic", false, Target.METHOD);
         addArgs("ensure", Target.FUNCTION, Target.METHOD, Target.MACRO);
         addSet("export", true, LINKABLE);
-        addSet("extern", true, LINKABLE);
+        // `@extern` was removed in C3 0.8 (verified against c3c 0.8.4: the
+        // name is no longer a valid attribute); the `extern` keyword stays.
         add("finalizer", true, Target.FUNCTION);
         addArgs("format", Target.FUNCTION, Target.METHOD, Target.MACRO);
         add("init", true, Target.FUNCTION);

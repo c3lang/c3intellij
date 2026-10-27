@@ -481,22 +481,36 @@ public class AttributeTest extends BasePlatformTestCase
 
     public void testOperatorComparisonArgsOk()
     {
-        // Comparison operators are overloadable: `@operator(!=)` and friends
-        // must parse as attribute arguments (matrix.c3 `neq` pattern).
-        List<HighlightInfo> errors = errorsWithText(check("""
+        // C3 0.8: `==` and `<` are overloadable; the other comparison
+        // operators are derived and rejected by the compiler
+        // (c3c 0.8.4: "For comparisons, use '<' and '==', other comparison
+        // operations will be derived from those.").
+        assertNoAttributeErrors("""
             module test;
             struct Matrix2x2
             {
                 float m;
             }
-            fn bool Matrix2x2.neq(&self, Matrix2x2 mat2) @operator(!=) => self.m != mat2.m;
             fn bool Matrix2x2.eq(&self, Matrix2x2 mat2) @operator(==) => self.m == mat2.m;
             fn bool Matrix2x2.lt(&self, Matrix2x2 mat2) @operator(<) => self.m < mat2.m;
-            fn bool Matrix2x2.gt(&self, Matrix2x2 mat2) @operator(>) => self.m > mat2.m;
-            fn bool Matrix2x2.le(&self, Matrix2x2 mat2) @operator(<=) => self.m <= mat2.m;
-            fn bool Matrix2x2.ge(&self, Matrix2x2 mat2) @operator(>=) => self.m >= mat2.m;
-            """), "requires an argument");
-        assertTrue("Unexpected operator-arg errors, got: " + errors, errors.isEmpty());
+            """);
+    }
+
+    public void testOperatorDerivedComparisonsAreErrors()
+    {
+        // Derived comparisons cannot be defined explicitly in C3 0.8.
+        for (String op : List.of("!=", "<=", ">=", ">"))
+        {
+            List<HighlightInfo> errors = errorsWithText(check("""
+                module test;
+                struct Matrix2x2
+                {
+                    float m;
+                }
+                fn bool Matrix2x2.cmp(&self, Matrix2x2 mat2) @operator(%s) => true;
+                """.formatted(op)), "is not needed for comparisons");
+            assertEquals("Expected one error for @operator(%s), got: %s".formatted(op, errors), 1, errors.size());
+        }
     }
 
     private @NotNull List<HighlightInfo> check(@NotNull String code)
