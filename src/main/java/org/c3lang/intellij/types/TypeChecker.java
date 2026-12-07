@@ -35,6 +35,9 @@ import org.c3lang.intellij.psi.C3CompoundInitExpr;
 import org.c3lang.intellij.psi.C3ConstDeclarationStmt;
 import org.c3lang.intellij.psi.C3ConstdefDeclaration;
 import org.c3lang.intellij.psi.C3CaseStmt;
+import org.c3lang.intellij.psi.C3CondRepeat;
+import org.c3lang.intellij.psi.C3DeclOrExpr;
+import org.c3lang.intellij.psi.C3OptionalType;
 import org.c3lang.intellij.psi.C3CatchUnwrap;
 import org.c3lang.intellij.psi.C3CatchUnwrapMixin;
 import org.c3lang.intellij.psi.C3CompoundStatement;
@@ -3481,6 +3484,91 @@ public final class TypeChecker
             C3LambdaDeclShortExpr.class,
             C3MacroDefinition.class);
         return definition != null ? definition.getFuncDef() : null;
+    }
+
+    private static final ThreadLocal<java.util.Set<PsiElement>> EXPECTED_TYPE_GUARD =
+        ThreadLocal.withInitial(java.util.HashSet::new);
+
+    /**
+     * The type the context expects of {@code expr}, used to pick the enum of
+     * a bare constant: the left side of an assignment ({@code decl.instr =
+     * AT}), the declared type of an initializer, the switch value of a
+     * {@code case}, or the other side of {@code ==} / {@code !=}. Returns
+     * the type text, or {@code null} when the context gives no type.
+     */
+    public static @Nullable String expectedTypeOf(@NotNull C3Expr expr)
+    {
+        java.util.Set<PsiElement> active = EXPECTED_TYPE_GUARD.get();
+        if (!active.add(expr)) return null;
+        try
+        {
+            return computeExpectedType(expr);
+        }
+        catch (Exception e)
+        {
+            return null;
+        }
+        finally
+        {
+            active.remove(expr);
+        }
+    }
+
+    private static @Nullable String computeExpectedType(@NotNull C3Expr expr)
+    {
+        PsiElement parent = expr.getParent();
+        while (parent instanceof C3GroupedExpr grouped)
+        {
+            expr = grouped;
+            parent = grouped.getParent();
+        }
+        if (parent instanceof C3BinaryExpr binary)
+        {
+            String op = assignmentOperator(binary);
+            if ("=".equals(op) && binary.getRight() == expr && binary.getLeft() != null)
+            {
+                return typeNameOf(binary.getLeft());
+            }
+            String direct = directOperator(binary);
+            if ("==".equals(direct) || "!=".equals(direct))
+            {
+                C3Expr other = binary.getLeft() == expr ? binary.getRight() : binary.getLeft();
+                if (other != null && other != expr) return typeNameOf(other);
+            }
+            return null;
+        }
+        if (parent instanceof C3LocalDeclAfterType declarator && declarator.getExpr() == expr)
+        {
+            C3LocalDeclarationStmt decl = PsiTreeUtil.getParentOfType(declarator, C3LocalDeclarationStmt.class);
+            if (decl != null && decl.getOptionalType() != null && decl.getOptionalType().getType() != null)
+            {
+                String text = decl.getOptionalType().getType().getText().strip();
+                return text.isEmpty() || "var".equals(text) ? null : text;
+            }
+            return null;
+        }
+        if (parent instanceof C3CaseStmt caseStmt && caseStmt.getExprList().contains(expr))
+        {
+            C3SwitchStmt switchStmt = PsiTreeUtil.getParentOfType(caseStmt, C3SwitchStmt.class);
+            if (switchStmt == null || switchStmt.getParenCond() == null) return null;
+            C3CondRepeat repeat = PsiTreeUtil.findChildOfType(switchStmt.getParenCond(), C3CondRepeat.class);
+            if (repeat == null || repeat.getExprList().isEmpty()) return null;
+            C3Expr subject = repeat.getExprList().get(repeat.getExprList().size() - 1);
+            if (subject instanceof C3DeclOrExpr declOrExpr)
+            {
+                C3OptionalType type = declOrExpr.getOptionalType();
+                return type != null && type.getType() != null ? type.getType().getText().strip() : null;
+            }
+            return typeNameOf(subject);
+        }
+        return null;
+    }
+
+    private static @Nullable String typeNameOf(@NotNull C3Expr expr)
+    {
+        InferredType type = infer(expr);
+        if (type == null || type.getKind() != InferredType.Kind.NAMED) return null;
+        return type.getName();
     }
 
     private static final java.util.Set<String> ASSIGN_OPERATORS = java.util.Set.of(

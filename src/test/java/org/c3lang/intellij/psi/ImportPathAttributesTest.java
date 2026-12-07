@@ -104,7 +104,78 @@ public class ImportPathAttributesTest extends BasePlatformTestCase
 
 		List<HighlightInfo> errors = myFixture.doHighlighting(HighlightSeverity.ERROR);
 		assertEquals(1, errors.size());
-		assertEquals("Only @public is valid on imports.", errors.get(0).getDescription());
+		assertEquals("Only @public and @norecurse are valid on imports.", errors.get(0).getDescription());
+	}
+
+	public void testNoRecurseIsValidImportAttribute()
+	{
+		myFixture.configureByText("main.c3", """
+			module app;
+			import std::io @norecurse;
+			import std::net @public @norecurse;
+			""");
+
+		List<HighlightInfo> errors = myFixture.doHighlighting(HighlightSeverity.ERROR);
+		assertEmpty("@norecurse must be accepted on imports: " + errors, errors);
+	}
+
+	public void testNoRecurseImportStillSeesTheModuleItself()
+	{
+		myFixture.addFileToProject("lib.c3", """
+			module lib;
+			struct Top { int value; }
+			""");
+		List<PsiElement> resolved = resolveType("""
+			module app;
+			import lib @norecurse;
+
+			fn void run()
+			{
+				T<caret>op value;
+			}
+			""");
+
+		assertEquals(describe(resolved), 1, resolved.size());
+		assertEquals("lib::Top", ((C3TypeName) resolved.get(0)).getFqName().getFullName());
+	}
+
+	public void testNoRecurseImportDoesNotReachSubmodules()
+	{
+		myFixture.addFileToProject("lib_sub.c3", """
+			module lib::sub;
+			struct Inner { int value; }
+			""");
+		List<PsiElement> resolved = resolveType("""
+			module app;
+			import lib @norecurse;
+
+			fn void run()
+			{
+				sub::In<caret>ner value;
+			}
+			""");
+
+		assertEmpty("`import lib @norecurse` must not import lib::sub: " + describe(resolved), resolved);
+	}
+
+	public void testRecursiveImportReachesSubmodules()
+	{
+		myFixture.addFileToProject("lib_sub.c3", """
+			module lib::sub;
+			struct Inner { int value; }
+			""");
+		List<PsiElement> resolved = resolveType("""
+			module app;
+			import lib;
+
+			fn void run()
+			{
+				sub::In<caret>ner value;
+			}
+			""");
+
+		assertEquals(describe(resolved), 1, resolved.size());
+		assertEquals("lib::sub::Inner", ((C3TypeName) resolved.get(0)).getFqName().getFullName());
 	}
 
 	private List<PsiElement> resolveConst(String code)

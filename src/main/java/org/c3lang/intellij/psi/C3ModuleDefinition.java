@@ -74,12 +74,40 @@ public interface C3ModuleDefinition extends C3ModuleNamePsiElement
 			&& !moduleName.equals(currentModule);
 	}
 
+	/**
+	 * Whether {@code importPath} imports {@code moduleName}: the module
+	 * itself and, unless the import is {@code @norecurse}, its submodules.
+	 */
+	static boolean importCovers(@NotNull C3ImportPath importPath, @Nullable ModuleName moduleName)
+	{
+		ModuleName imported = importPath.getModuleName();
+		if (imported == null || moduleName == null) return false;
+		return importPath.isNoRecurseImport() ? imported.equals(moduleName) : imported.covers(moduleName);
+	}
+
+	/**
+	 * The parent module, which is imported implicitly (and recursively):
+	 * inside {@code zz::sub::inner}, {@code zz::sub} and its submodules are
+	 * visible as if imported. {@code null} for a top-level module.
+	 */
+	default @Nullable ModuleName getImplicitParentImport()
+	{
+		ModuleName here = getModuleName();
+		if (here == null) return null;
+		String value = here.getValue();
+		int separator = value.lastIndexOf("::");
+		return separator > 0 ? new ModuleName(value.substring(0, separator)) : null;
+	}
+
 	default @Nullable ModuleName getImportedModuleCovering(@Nullable ModuleName moduleName)
 	{
 		ModuleName best = null;
-		for (ModuleName imported : getImports())
+		ModuleName parent = getImplicitParentImport();
+		if (parent != null && moduleName != null && parent.covers(moduleName)) best = parent;
+		for (C3ImportPath importPath : getImportPaths())
 		{
-			if (imported.covers(moduleName)
+			ModuleName imported = importPath.getModuleName();
+			if (importCovers(importPath, moduleName)
 				&& (best == null || imported.getValue().length() > best.getValue().length()))
 			{
 				best = imported;
@@ -96,8 +124,7 @@ public interface C3ModuleDefinition extends C3ModuleNamePsiElement
 			if (!importPath.isPublicImport()) continue;
 
 			ModuleName imported = importPath.getModuleName();
-			if (imported != null
-				&& imported.covers(moduleName)
+			if (importCovers(importPath, moduleName)
 				&& (best == null || imported.getValue().length() > best.getValue().length()))
 			{
 				best = imported;

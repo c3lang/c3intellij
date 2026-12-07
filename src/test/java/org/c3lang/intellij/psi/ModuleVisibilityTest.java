@@ -167,4 +167,129 @@ public class ModuleVisibilityTest extends BasePlatformTestCase
 		assertTrue("The quick-fix should keep the reference fully qualified: " + result,
 			result.contains("second::sub::Foo(<int>) value;"));
 	}
+
+	public void testGenericImportFixShortensWhenOtherImportsAreUnrelated()
+	{
+		myFixture.addFileToProject("util.c3", """
+			module util;
+			fn void helper() {}
+			""");
+		myFixture.addFileToProject("second.c3", """
+			module second::sub <Type>;
+			struct Foo { Type value; }
+			""");
+		myFixture.configureByText("main.c3", """
+			module main;
+			import util;
+			fn void run()
+			{
+				second::sub::<caret>Foo(<int>) value;
+			}
+			""");
+		myFixture.enableInspections(new LocalInspectionTool[]{new ImportModuleInspection()});
+
+		myFixture.doHighlighting(HighlightSeverity.ERROR);
+		myFixture.launchAction(myFixture.findSingleIntention("Add import second::sub"));
+
+		String result = myFixture.getEditor().getDocument().getText();
+		assertTrue("The quick-fix should add the module import: " + result,
+			result.contains("import util, second::sub;"));
+		assertTrue("An unrelated import must not block shortening: " + result,
+			result.contains("sub::Foo(<int>) value;"));
+		assertFalse("The qualifier should be shortened: " + result,
+			result.contains("second::sub::Foo"));
+	}
+
+	public void testGenericImportFixPreservesQualifierWhenImportCoversSameSuffix()
+	{
+		myFixture.addFileToProject("first.c3", """
+			module first;
+			fn void helper() {}
+			""");
+		myFixture.addFileToProject("first_sub.c3", """
+			module first::sub <Type>;
+			struct Foo { Type value; }
+			""");
+		myFixture.addFileToProject("second.c3", """
+			module second::sub <Type>;
+			struct Foo { Type value; }
+			""");
+		myFixture.configureByText("main.c3", """
+			module main;
+			import first;
+			fn void run()
+			{
+				second::sub::<caret>Foo(<int>) value;
+			}
+			""");
+		myFixture.enableInspections(new LocalInspectionTool[]{new ImportModuleInspection()});
+
+		myFixture.doHighlighting(HighlightSeverity.ERROR);
+		myFixture.launchAction(myFixture.findSingleIntention("Add import second::sub"));
+
+		String result = myFixture.getEditor().getDocument().getText();
+		assertTrue("The quick-fix should add the module import: " + result,
+			result.contains("import first, second::sub;"));
+		assertTrue("`import first` covers first::sub, so `sub::` would be ambiguous: " + result,
+			result.contains("second::sub::Foo(<int>) value;"));
+	}
+
+	public void testGenericImportFixShortensWhenClashingSubmoduleIsNotImported()
+	{
+		myFixture.addFileToProject("first.c3", """
+			module first;
+			fn void helper() {}
+			""");
+		myFixture.addFileToProject("first_sub.c3", """
+			module first::sub <Type>;
+			struct Foo { Type value; }
+			""");
+		myFixture.addFileToProject("second.c3", """
+			module second::sub <Type>;
+			struct Foo { Type value; }
+			""");
+		myFixture.configureByText("main.c3", """
+			module main;
+			import first @norecurse;
+			fn void run()
+			{
+				second::sub::<caret>Foo(<int>) value;
+			}
+			""");
+		myFixture.enableInspections(new LocalInspectionTool[]{new ImportModuleInspection()});
+
+		myFixture.doHighlighting(HighlightSeverity.ERROR);
+		myFixture.launchAction(myFixture.findSingleIntention("Add import second::sub"));
+
+		String result = myFixture.getEditor().getDocument().getText();
+		assertTrue("The quick-fix should add the module import: " + result,
+			result.contains("second::sub;"));
+		assertFalse("`import first @norecurse` does not import first::sub, so `sub::` is unambiguous: " + result,
+			result.contains("second::sub::Foo"));
+	}
+
+	public void testGenericImportFixPreservesQualifierWhenCurrentModuleSuffixClashes()
+	{
+		myFixture.addFileToProject("second.c3", """
+			module second::sub <Type>;
+			struct Foo { Type value; }
+			""");
+		myFixture.configureByText("main.c3", """
+			module app::sub;
+			fn void run()
+			{
+				second::sub::<caret>Foo(<int>) value;
+			}
+			""");
+		myFixture.enableInspections(new LocalInspectionTool[]{new ImportModuleInspection()});
+
+		myFixture.doHighlighting(HighlightSeverity.ERROR);
+		myFixture.launchAction(myFixture.findSingleIntention("Add import second::sub"));
+
+		String result = myFixture.getEditor().getDocument().getText();
+		assertTrue("The quick-fix should still add the module import: " + result,
+			result.contains("import second::sub;"));
+		assertTrue("A clash with the current module's suffix should keep the full path: " + result,
+			result.contains("second::sub::Foo(<int>) value;"));
+	}
 }

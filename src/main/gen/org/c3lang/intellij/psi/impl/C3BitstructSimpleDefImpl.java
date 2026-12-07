@@ -1,5 +1,4 @@
 // This is a generated file. Not intended for manual editing.
-// MANUAL PATCH: named-element mixin superclass (see C3BitstructSimpleDefMixinImpl).
 package org.c3lang.intellij.psi.impl;
 
 import java.util.List;

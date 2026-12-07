@@ -111,7 +111,7 @@ public abstract class C3ModuleDefinitionMixinImpl extends C3PsiElementImpl imple
 				{
 					for (String moduleValue : moduleValues)
 					{
-						if (mn.covers(new ModuleName(moduleValue)))
+						if (C3ModuleDefinition.importCovers(importPath, new ModuleName(moduleValue)))
 						{
 							result.add(importPath);
 							break;

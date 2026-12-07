@@ -21,6 +21,7 @@ import org.c3lang.intellij.annotation.AttributeChecks;
 import org.c3lang.intellij.index.InterfaceService;
 import org.c3lang.intellij.index.NameIndexService;
 import org.c3lang.intellij.psi.*;
+import org.c3lang.intellij.psi.reference.C3InterfaceReference;
 import org.c3lang.intellij.types.CallChecker;
 import org.c3lang.intellij.types.DuplicateChecker;
 import org.c3lang.intellij.types.InferredType;
@@ -120,7 +121,7 @@ public class C3Annotator implements Annotator
         C3Attributes attributes = element.getAttributes();
         if (attributes == null) return;
 
-        annotationHolder.newAnnotation(HighlightSeverity.ERROR, "Only @public is valid on imports.")
+        annotationHolder.newAnnotation(HighlightSeverity.ERROR, "Only @public and @norecurse are valid on imports.")
                         .range(attributes)
                         .create();
     }
@@ -659,7 +660,7 @@ public class C3Annotator implements Annotator
         C3InterfaceImpl impl = structDecl.getInterfaceImpl();
         if (impl != null)
         {
-            if (isContractText(impl.getTypeName().getText(), iface)) return impl.getTypeName();
+            if (isContractText(C3InterfaceReference.firstContractText(impl), iface)) return impl.getTypeName();
             for (C3Type contractType : impl.getTypeList())
             {
                 if (isContractText(contractType.getText(), iface)) return contractType;
@@ -844,10 +845,9 @@ public class C3Annotator implements Annotator
         {
             C3Parameter parameter = decl.getParameter();
             if (parameter == null) continue;
-            String text = parameter.getText();
-            if (text == null) continue;
-            String clean = text.strip();
-            if (clean.startsWith("&") || clean.startsWith("#"))
+            // Only expression parameters (`#expr`) count. `&self` on a
+            // method macro is the method receiver, not a special parameter.
+            if (parameter.getNode().findChildByType(C3Types.HASH_IDENT) != null)
             {
                 // A warning, not an error: the compiler accepts such macros
                 // in practice (e.g. stdlib method-macros), the `@` prefix is
@@ -855,7 +855,7 @@ public class C3Annotator implements Annotator
                 PsiElement anchor = macroDef.getNameIdentifier() != null ? macroDef.getNameIdentifier() : macroDef;
                 holder.newAnnotation(
                         HighlightSeverity.WARNING,
-                        "Macro '" + name + "' uses reference/expression parameters and should have a name starting with '@'.")
+                        "Macro '" + name + "' uses expression parameters and should have a name starting with '@'.")
                     .range(anchor)
                     .create();
                 return;
@@ -914,11 +914,10 @@ public class C3Annotator implements Annotator
         Project project = impl.getProject();
         if (DumbService.isDumb(project)) return;
         ModuleName contextModule = ModuleName.from(impl);
-        List<ModuleName> imports = ModuleName.getImportList(impl);
 
         C3TypeName firstName = impl.getTypeName();
         PsiElement firstAnchor = firstName.getNameIdentifier() != null ? firstName.getNameIdentifier() : firstName;
-        checkContractReference(firstAnchor, firstName.getText(), contextModule, imports, project, holder);
+        checkContractReference(firstAnchor, C3InterfaceReference.firstContractText(impl), contextModule, impl, project, holder);
 
         for (C3Type contractType : impl.getTypeList())
         {
@@ -927,7 +926,7 @@ public class C3Annotator implements Annotator
             {
                 anchor = contractType.getBaseType().getNameIdentElement();
             }
-            checkContractReference(anchor, contractType.getText(), contextModule, imports, project, holder);
+            checkContractReference(anchor, contractType.getText(), contextModule, impl, project, holder);
         }
     }
 
@@ -935,16 +934,39 @@ public class C3Annotator implements Annotator
             @NotNull PsiElement anchor,
             @NotNull String contractText,
             @Nullable ModuleName contextModule,
-            @NotNull List<ModuleName> imports,
+            @NotNull C3InterfaceImpl context,
             @NotNull Project project,
             @NotNull AnnotationHolder holder)
     {
-        List<FullyQualifiedName> candidates =
-            InterfaceService.INSTANCE.contractCandidates(contractText, contextModule, imports);
+        InterfaceService.ContractResolution resolution =
+            InterfaceService.INSTANCE.resolveContract(contractText, contextModule, context, project);
+        List<FullyQualifiedName> candidates = resolution.textual();
         if (candidates.isEmpty()) return;
-        for (FullyQualifiedName iface : candidates)
+        if (resolution.resolved() != null) return;
+        if (resolution.isAmbiguous())
         {
-            if (!InterfaceService.INSTANCE.findInterfaceDefinitions(iface, project).isEmpty()) return;
+            String options = String.join(", ", resolution.ambiguous().stream()
+                .map(FullyQualifiedName::getFullName)
+                .toList());
+            holder.newAnnotation(HighlightSeverity.ERROR,
+                    "Ambiguous interface '" + contractText.strip() + "', it could be any of: " + options + ".")
+                .range(anchor)
+                .create();
+            return;
+        }
+        if (contractText.contains("::"))
+        {
+            FullyQualifiedName pinned = candidates.get(0);
+            if (pinned.getModule() != null
+                && !InterfaceService.INSTANCE.findInterfaceDefinitions(pinned, project).isEmpty())
+            {
+                holder.newAnnotation(HighlightSeverity.ERROR,
+                        "Interface '" + contractText.strip() + "' is not visible, module '"
+                            + pinned.getModule().getValue() + "' is not imported.")
+                    .range(anchor)
+                    .create();
+                return;
+            }
         }
         for (FullyQualifiedName iface : candidates)
         {

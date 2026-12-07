@@ -77,8 +77,20 @@ public final class StructService
     {
         List<C3StructMemberDeclaration> result = new ArrayList<>();
         if (DumbService.isDumb(project)) return result;
+        Collection<String> keys = StubIndex.getInstance().getAllKeys(StructMemberDeclarationIndex.KEY, project);
+        // A module-qualified query (`yy::Socket.`) names one struct: when that
+        // struct is indexed, do not mix in same-named structs of other
+        // modules. The loose match below is kept for guessed or short names.
+        if (query.contains("::"))
+        {
+            for (String key : keys)
+            {
+                if (key.startsWith(query)) result.addAll(getStructMembersByExactKey(key, project));
+            }
+            if (!result.isEmpty()) return result;
+        }
         String shortQuery = stripModule(query);
-        for (String key : StubIndex.getInstance().getAllKeys(StructMemberDeclarationIndex.KEY, project))
+        for (String key : keys)
         {
             if (key.startsWith(query)
                 || key.equals(query)

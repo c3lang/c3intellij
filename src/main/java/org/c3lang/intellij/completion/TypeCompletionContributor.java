@@ -190,6 +190,48 @@ public final class TypeCompletionContributor extends CompletionProvider<Completi
         return null;
     }
 
+    /**
+     * Modules a path qualifier can name from this file: the qualifier must
+     * equal the module's name or be a trailing part of it ({@code net},
+     * {@code net::tcp} for {@code std::net::tcp}), and the module must be
+     * visible: the current module, an import, or a submodule of an import.
+     */
+    public static @NotNull List<String> resolveQualifierModules(
+            @NotNull String qualifier,
+            @Nullable C3ModuleDefinition moduleDefinition,
+            @NotNull com.intellij.openapi.project.Project project)
+    {
+        List<String> result = new ArrayList<>();
+        if (moduleDefinition == null || qualifier.isEmpty()) return result;
+
+        ModuleName currentModule = moduleDefinition.getModuleName();
+
+        Set<String> known = new java.util.LinkedHashSet<>();
+        for (ModuleName imported : moduleDefinition.getImports()) known.add(imported.getValue());
+        if (currentModule != null) known.add(currentModule.getValue());
+        if (!com.intellij.openapi.project.DumbService.isDumb(project))
+        {
+            try
+            {
+                known.addAll(StubIndex.getInstance().getAllKeys(org.c3lang.intellij.index.ModuleIndex.KEY, project));
+            }
+            catch (Exception ignored)
+            {
+            }
+        }
+
+        for (String module : known)
+        {
+            if (!module.equals(qualifier) && !module.endsWith("::" + qualifier)) continue;
+            ModuleName candidate = new ModuleName(module);
+            // getImportedModuleCovering honours `@norecurse` imports.
+            boolean visible = candidate.equals(currentModule)
+                || moduleDefinition.getImportedModuleCovering(candidate) != null;
+            if (visible) result.add(module);
+        }
+        return result;
+    }
+
     private void handlePathCompletion(
             @NotNull CompletionParameters parameters,
             @NotNull C3Path path,
@@ -207,22 +249,7 @@ public final class TypeCompletionContributor extends CompletionProvider<Completi
         String qualifier = pathText.endsWith("::") ? pathText.substring(0, pathText.length() - 2) : pathText;
         var project = parameters.getPosition().getProject();
 
-        List<String> targetModules = new ArrayList<>();
-        if (moduleDefinition != null)
-        {
-            for (ModuleName imported : moduleDefinition.getImports())
-            {
-                if (imported.getSuffix().equals(qualifier) || imported.getValue().equals(qualifier))
-                {
-                    targetModules.add(imported.getValue());
-                }
-            }
-            ModuleName currentMod = moduleDefinition.getModuleName();
-            if (currentMod != null && (currentMod.getSuffix().equals(qualifier) || currentMod.getValue().equals(qualifier)))
-            {
-                targetModules.add(currentMod.getValue());
-            }
-        }
+        List<String> targetModules = new ArrayList<>(resolveQualifierModules(qualifier, moduleDefinition, project));
 
         for (String mod : C3Util.INSTANCE.findC3ModulesStartingWith(project, qualifier))
         {
@@ -241,18 +268,36 @@ public final class TypeCompletionContributor extends CompletionProvider<Completi
         // Always suggest child submodules so chains like
         // std::collections::map::HashMap keep completing at every level,
         // even when the qualifier itself is an exact module.
+        // A short qualifier (`net::`) names a module such as `std::net`: list
+        // the children of every module it resolves to, not only of the text.
         Set<String> submodules = new TreeSet<>();
         String qualPrefix = qualifier + "::";
-        for (String mod : C3Util.INSTANCE.findC3ModulesStartingWith(project, qualPrefix))
+        Set<String> submoduleBases = new java.util.LinkedHashSet<>();
+        submoduleBases.add(qualifier);
+        submoduleBases.addAll(targetModules);
+        for (String base : submoduleBases)
         {
-            if (mod.startsWith(qualPrefix))
+            String basePrefix = base + "::";
+            // A short qualifier reaches only what the imports cover: after
+            // `import std::net @norecurse;`, `net::` must not offer `tcp`. A
+            // fully written path keeps listing every module, as before.
+            boolean viaShortQualifier = !base.equals(qualifier);
+            for (String mod : C3Util.INSTANCE.findC3ModulesStartingWith(project, basePrefix))
             {
-                String remainder = mod.substring(qualPrefix.length());
-                int nextScope = remainder.indexOf("::");
-                String nextSegment = nextScope >= 0 ? remainder.substring(0, nextScope) : remainder;
-                if (!nextSegment.isEmpty())
+                if (viaShortQualifier && moduleDefinition != null
+                    && moduleDefinition.getVisibleModulePrefix(new ModuleName(mod)) == null)
                 {
-                    submodules.add(nextSegment);
+                    continue;
+                }
+                if (mod.startsWith(basePrefix))
+                {
+                    String remainder = mod.substring(basePrefix.length());
+                    int nextScope = remainder.indexOf("::");
+                    String nextSegment = nextScope >= 0 ? remainder.substring(0, nextScope) : remainder;
+                    if (!nextSegment.isEmpty())
+                    {
+                        submodules.add(nextSegment);
+                    }
                 }
             }
         }

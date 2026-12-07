@@ -120,19 +120,10 @@ public final class FunctionCompletionContributor extends CompletionProvider<Comp
 
             String qualifier = pathText.endsWith("::") ? pathText.substring(0, pathText.length() - 2) : pathText;
 
-            List<String> targetModules = new ArrayList<>();
-            for (ModuleName imported : moduleDefinition.getImports())
-            {
-                if (imported.getSuffix().equals(qualifier) || imported.getValue().equals(qualifier))
-                {
-                    targetModules.add(imported.getValue());
-                }
-            }
-            ModuleName currentMod = moduleDefinition.getModuleName();
-            if (currentMod != null && (currentMod.getSuffix().equals(qualifier) || currentMod.getValue().equals(qualifier)))
-            {
-                targetModules.add(currentMod.getValue());
-            }
+            // Same resolution as type completion: `net::tcp::` names
+            // `std::net::tcp` when `std::net` is imported.
+            List<String> targetModules = new ArrayList<>(
+                TypeCompletionContributor.resolveQualifierModules(qualifier, moduleDefinition, project));
             if (targetModules.isEmpty())
             {
                 targetModules.add(qualifier);

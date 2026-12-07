@@ -79,13 +79,25 @@ public abstract class C3ImportPathMixinImpl extends C3PsiElementImpl implements 
 	}
 
 	@Override
+	public boolean isNoRecurseImport()
+	{
+		C3Attributes attributes = getAttributes();
+		if (attributes == null) return false;
+		for (C3Attribute attribute : attributes.getAttributeList())
+		{
+			if (isNoRecurseAttribute(attribute)) return true;
+		}
+		return false;
+	}
+
+	@Override
 	public boolean hasValidImportAttributes()
 	{
 		C3Attributes attributes = getAttributes();
 		if (attributes == null) return true;
 		for (C3Attribute attribute : attributes.getAttributeList())
 		{
-			if (!isPublicAttribute(attribute)) return false;
+			if (!isPublicAttribute(attribute) && !isNoRecurseAttribute(attribute)) return false;
 		}
 		return true;
 	}
@@ -93,6 +105,11 @@ public abstract class C3ImportPathMixinImpl extends C3PsiElementImpl implements 
 	private static boolean isPublicAttribute(@NotNull C3Attribute attribute)
 	{
 		return "@public".equals(attribute.getAttributeName().getText());
+	}
+
+	private static boolean isNoRecurseAttribute(@NotNull C3Attribute attribute)
+	{
+		return "@norecurse".equals(attribute.getAttributeName().getText());
 	}
 
 	public static @Nullable C3Module findModuleDirectly(@NotNull String moduleName, @NotNull Project project)

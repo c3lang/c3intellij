@@ -60,6 +60,339 @@ public class C3CompletionTest extends BasePlatformTestCase
 		assertTrue("Should suggest method 'test', got: " + lookupStrings, lookupStrings.contains("test"));
 	}
 
+	public void testMethodCompletionThroughInlineTypedef()
+	{
+		myFixture.configureByText("main.c3", """
+			module main;
+
+			struct Socket
+			{
+				int fd;
+			}
+
+			fn void Socket.close(&self) {}
+
+			typedef TcpSocket = inline Socket;
+
+			fn void caller()
+			{
+				TcpSocket s;
+				s.<caret>
+			}
+			""");
+
+		myFixture.completeBasic();
+		List<String> lookupStrings = myFixture.getLookupElementStrings();
+		assertNotNull("Lookup strings should not be null", lookupStrings);
+		assertTrue("Should suggest inlined method 'close', got: " + lookupStrings, lookupStrings.contains("close"));
+	}
+
+	public void testMethodCompletionThroughInlineTypedefAcrossModules()
+	{
+		// Member names exist only here, not in the real std::net::Socket the
+		// test environment also indexes, so passing proves the lib target.
+		myFixture.addFileToProject("socket.c3", """
+			module lib::net;
+			struct Socket
+			{
+				int lib_fd;
+			}
+			fn void Socket.lib_close(&self) {}
+			""");
+		myFixture.addFileToProject("tcp.c3", """
+			module lib::net::tcp;
+			import lib::net @public;
+			typedef TcpSocket = inline Socket;
+			""");
+		myFixture.configureByText("main.c3", """
+			module main;
+			import lib::net::tcp;
+
+			fn void caller()
+			{
+				TcpSocket s;
+				s.<caret>
+			}
+			""");
+
+		myFixture.completeBasic();
+		List<String> lookupStrings = myFixture.getLookupElementStrings();
+		assertNotNull("Lookup strings should not be null", lookupStrings);
+		assertTrue("Should suggest inlined method 'lib_close', got: " + lookupStrings, lookupStrings.contains("lib_close"));
+		assertTrue("Should suggest inlined field 'lib_fd', got: " + lookupStrings, lookupStrings.contains("lib_fd"));
+		assertFalse("Must not mix in std::net::Socket's members, got: " + lookupStrings,
+			lookupStrings.contains("get_broadcast"));
+	}
+
+	public void testInlineTypedefPicksTheSocketItsFileSees()
+	{
+		myFixture.addFileToProject("xx.c3", """
+			module xx;
+			struct Socket { int x_only; }
+			fn void Socket.x_method(&self) {}
+			""");
+		myFixture.addFileToProject("yy.c3", """
+			module yy;
+			struct Socket { int y_only; }
+			fn void Socket.y_method(&self) {}
+			""");
+		myFixture.addFileToProject("tt.c3", """
+			module tt;
+			import yy;
+			typedef Ts = inline Socket;
+			""");
+		myFixture.configureByText("main.c3", """
+			module main;
+			import tt;
+
+			fn void caller()
+			{
+				Ts s;
+				s.<caret>
+			}
+			""");
+
+		myFixture.completeBasic();
+		List<String> lookupStrings = myFixture.getLookupElementStrings();
+		assertNotNull("Lookup strings should not be null", lookupStrings);
+		assertTrue("Should suggest yy's members, got: " + lookupStrings,
+			lookupStrings.contains("y_only") && lookupStrings.contains("y_method"));
+		assertFalse("Must not suggest xx's members, got: " + lookupStrings,
+			lookupStrings.contains("x_only") || lookupStrings.contains("x_method"));
+	}
+
+	public void testStructDoesNotInheritFromSameNamedTypedefElsewhere()
+	{
+		myFixture.addFileToProject("aa.c3", """
+			module aa;
+			struct Foo { int own_field; }
+			""");
+		myFixture.addFileToProject("bb.c3", """
+			module bb;
+			struct Bar { int secret; }
+			fn void Bar.bar_method(&self) {}
+			typedef Foo = inline Bar;
+			""");
+		myFixture.configureByText("main.c3", """
+			module main;
+			import aa;
+
+			fn void caller()
+			{
+				aa::Foo x;
+				x.<caret>
+			}
+			""");
+
+		myFixture.completeBasic();
+		List<String> lookupStrings = myFixture.getLookupElementStrings();
+		assertTrue("aa::Foo is a plain struct and must not get bb::Foo's inlined members, got: " + lookupStrings,
+			lookupStrings == null || (!lookupStrings.contains("secret") && !lookupStrings.contains("bar_method")));
+	}
+
+	public void testMethodsComeOnlyFromTheReceiversOwnType()
+	{
+		myFixture.addFileToProject("aa.c3", """
+			module aa;
+			struct Foo { int alpha; }
+			fn void Foo.own_m(&self) {}
+			""");
+		// Imports aa, so it can see aa::Foo, but declares a Foo of its own.
+		myFixture.addFileToProject("ext2.c3", """
+			module ext2;
+			import aa;
+			struct Foo { int other; }
+			fn void Foo.leak_m(&self) {}
+			""");
+		// A genuine extension method on aa::Foo from a third module.
+		myFixture.addFileToProject("ext.c3", """
+			module ext;
+			import aa;
+			fn void aa::Foo.ext_m(&self) {}
+			""");
+		myFixture.configureByText("main.c3", """
+			module main;
+			import aa;
+
+			fn void caller()
+			{
+				aa::Foo x;
+				x.<caret>
+			}
+			""");
+
+		myFixture.completeBasic();
+		List<String> lookupStrings = myFixture.getLookupElementStrings();
+		assertNotNull("Lookup strings should not be null", lookupStrings);
+		assertTrue("Should suggest aa::Foo's own method, got: " + lookupStrings, lookupStrings.contains("own_m"));
+		assertTrue("Should suggest the extension method on aa::Foo, got: " + lookupStrings, lookupStrings.contains("ext_m"));
+		assertFalse("Must not suggest ext2::Foo's method, got: " + lookupStrings, lookupStrings.contains("leak_m"));
+	}
+
+	public void testSiblingModuleTypeOfSameNameDoesNotLeakMethods()
+	{
+		myFixture.addFileToProject("one.c3", """
+			module aa::one;
+			struct Foo { int alpha; }
+			fn void Foo.one_m(&self) {}
+			""");
+		myFixture.addFileToProject("two.c3", """
+			module aa::two;
+			struct Foo { int beta; }
+			fn void Foo.two_m(&self) {}
+			""");
+		myFixture.configureByText("main.c3", """
+			module main;
+			import aa::one;
+
+			fn void caller()
+			{
+				one::Foo x;
+				x.<caret>
+			}
+			""");
+
+		myFixture.completeBasic();
+		List<String> lookupStrings = myFixture.getLookupElementStrings();
+		assertNotNull("Lookup strings should not be null", lookupStrings);
+		assertTrue("Should suggest aa::one::Foo's method, got: " + lookupStrings, lookupStrings.contains("one_m"));
+		assertFalse("Must not suggest the sibling aa::two::Foo's method, got: " + lookupStrings,
+			lookupStrings.contains("two_m"));
+	}
+
+	public void testDistinctTypedefDoesNotInheritMembers()
+	{
+		myFixture.configureByText("main.c3", """
+			module main;
+			struct Socket { int fd; }
+			fn void Socket.sock_close(&self) {}
+			typedef Handle = Socket;
+
+			fn void caller()
+			{
+				Handle h;
+				h.<caret>
+			}
+			""");
+
+		myFixture.completeBasic();
+		List<String> lookupStrings = myFixture.getLookupElementStrings();
+		assertTrue("A typedef without inline must not expose Socket's methods, got: " + lookupStrings,
+			lookupStrings == null || !lookupStrings.contains("sock_close"));
+	}
+
+	private void addNetModules()
+	{
+		myFixture.addFileToProject("net.c3", """
+			module lib::net;
+			fn int ipv4_from_str(char[] s) { return 0; }
+			""");
+		myFixture.addFileToProject("tcp.c3", """
+			module lib::net::tcp;
+			struct TcpSocket { int fd; }
+			""");
+	}
+
+	public void testShortQualifierSuggestsSubmodulesAndMembers()
+	{
+		addNetModules();
+		myFixture.configureByText("main.c3", """
+			module main;
+			import lib::net;
+
+			fn void caller()
+			{
+				net::<caret>
+			}
+			""");
+
+		myFixture.completeBasic();
+		List<String> lookupStrings = myFixture.getLookupElementStrings();
+		assertNotNull("Lookup strings should not be null", lookupStrings);
+		assertTrue("Should suggest submodule 'tcp', got: " + lookupStrings, lookupStrings.contains("tcp"));
+		assertTrue("Should suggest 'ipv4_from_str', got: " + lookupStrings, lookupStrings.contains("ipv4_from_str"));
+	}
+
+	public void testShortQualifierWithSubmodulePath()
+	{
+		addNetModules();
+		myFixture.configureByText("main.c3", """
+			module main;
+			import lib::net;
+
+			fn void caller()
+			{
+				net::tcp::<caret>
+			}
+			""");
+
+		myFixture.completeBasic();
+		List<String> lookupStrings = myFixture.getLookupElementStrings();
+		assertTrue("Should suggest 'TcpSocket' via the covering import, got: " + lookupStrings,
+			lookupStrings == null
+				? myFixture.getEditor().getDocument().getText().contains("net::tcp::TcpSocket")
+				: lookupStrings.contains("TcpSocket"));
+	}
+
+	public void testNoRecurseImportOffersModuleButNotSubmodules()
+	{
+		addNetModules();
+		myFixture.configureByText("main.c3", """
+			module main;
+			import lib::net @norecurse;
+
+			fn void caller()
+			{
+				net::<caret>
+			}
+			""");
+
+		myFixture.completeBasic();
+		List<String> lookupStrings = myFixture.getLookupElementStrings();
+		assertNotNull("Lookup strings should not be null", lookupStrings);
+		assertTrue("The module itself is imported, got: " + lookupStrings, lookupStrings.contains("ipv4_from_str"));
+		assertFalse("@norecurse must not offer the submodule 'tcp', got: " + lookupStrings, lookupStrings.contains("tcp"));
+	}
+
+	public void testNoRecurseImportDoesNotReachSubmoduleByShortName()
+	{
+		addNetModules();
+		myFixture.configureByText("main.c3", """
+			module main;
+			import lib::net @norecurse;
+
+			fn void caller()
+			{
+				tcp::<caret>
+			}
+			""");
+
+		myFixture.completeBasic();
+		List<String> lookupStrings = myFixture.getLookupElementStrings();
+		assertTrue("lib::net::tcp is not imported, got: " + lookupStrings,
+			lookupStrings == null
+				? !myFixture.getEditor().getDocument().getText().contains("TcpSocket")
+				: !lookupStrings.contains("TcpSocket"));
+	}
+
+	public void testShortQualifierDoesNotReachUnimportedModule()
+	{
+		addNetModules();
+		myFixture.configureByText("main.c3", """
+			module main;
+
+			fn void caller()
+			{
+				net::<caret>
+			}
+			""");
+
+		myFixture.completeBasic();
+		List<String> lookupStrings = myFixture.getLookupElementStrings();
+		assertTrue("An unimported module must not be completed, got: " + lookupStrings,
+			lookupStrings == null || (!lookupStrings.contains("tcp") && !lookupStrings.contains("ipv4_from_str")));
+	}
+
 	public void testReturnCompletionInFunction()
 	{
 		myFixture.configureByText("main.c3", """

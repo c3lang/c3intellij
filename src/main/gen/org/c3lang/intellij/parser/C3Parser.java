@@ -948,7 +948,7 @@ public class C3Parser implements PsiParser, LightPsiParser {
   }
 
   /* ********************************************************** */
-  // BIT_AND_ASSIGN | BIT_OR_ASSIGN | BIT_XOR_ASSIGN | PLUS_ASSIGN | MINUS_ASSIGN | MULT_ASSIGN | DIV_ASSIGN | MOD_ASSIGN | SHL_ASSIGN | SHR_ASSIGN | &RP | PLUS &RP | MINUS &RP | DIV | LT_OP | STAR &RP | MOD | EQ_OP | BIT_XOR | BIT_NOT | BIT_OR | AMP &RP | SHL | SHR | LBT RBT EQ | AMP? LBT RBT
+  // BIT_AND_ASSIGN | BIT_OR_ASSIGN | BIT_XOR_ASSIGN | PLUS_ASSIGN | MINUS_ASSIGN | MULT_ASSIGN | DIV_ASSIGN | MOD_ASSIGN | SHL_ASSIGN | SHR_ASSIGN | &RP | PLUS &RP | MINUS &RP | DIV | LT_OP | STAR &RP | MOD | EQ_OP | NE_OP | LE_OP | GE_OP | GT_OP | BIT_XOR | BIT_NOT | BIT_OR | AMP &RP | SHL | SHR | LBT RBT EQ | AMP? LBT RBT
   public static boolean attribute_operator_expr(PsiBuilder b, int l) {
     if (!recursion_guard_(b, l, "attribute_operator_expr")) return false;
     boolean r;
@@ -971,23 +971,18 @@ public class C3Parser implements PsiParser, LightPsiParser {
     if (!r) r = attribute_operator_expr_15(b, l + 1);
     if (!r) r = consumeToken(b, MOD);
     if (!r) r = consumeToken(b, EQ_OP);
-    if (!r) r = consumeToken(b, BIT_XOR);
-    if (!r) r = consumeToken(b, BIT_NOT);
-    if (!r) r = consumeToken(b, BIT_OR);
-    if (!r) r = attribute_operator_expr_21(b, l + 1);
-    if (!r) r = consumeToken(b, SHL);
-    if (!r) r = consumeToken(b, SHR);
-    if (!r) r = parseTokens(b, 0, LBT, RBT, EQ);
-    if (!r) r = attribute_operator_expr_25(b, l + 1);
-    // MANUAL PATCH: NE_OP | LE_OP | GE_OP | GT_OP appended to
-    // attribute_operator_expr per C3.bnf (comparison operators must parse as
-    // attribute arguments, e.g. @operator(!=)); whether they are accepted
-    // semantically is checked by AttributeChecks. The parser generator is not
-    // wired into the build, so the generated code is patched by hand.
     if (!r) r = consumeToken(b, NE_OP);
     if (!r) r = consumeToken(b, LE_OP);
     if (!r) r = consumeToken(b, GE_OP);
     if (!r) r = consumeToken(b, GT_OP);
+    if (!r) r = consumeToken(b, BIT_XOR);
+    if (!r) r = consumeToken(b, BIT_NOT);
+    if (!r) r = consumeToken(b, BIT_OR);
+    if (!r) r = attribute_operator_expr_25(b, l + 1);
+    if (!r) r = consumeToken(b, SHL);
+    if (!r) r = consumeToken(b, SHR);
+    if (!r) r = parseTokens(b, 0, LBT, RBT, EQ);
+    if (!r) r = attribute_operator_expr_29(b, l + 1);
     exit_section_(b, l, m, r, false, null);
     return r;
   }
@@ -1066,19 +1061,19 @@ public class C3Parser implements PsiParser, LightPsiParser {
   }
 
   // AMP &RP
-  private static boolean attribute_operator_expr_21(PsiBuilder b, int l) {
-    if (!recursion_guard_(b, l, "attribute_operator_expr_21")) return false;
+  private static boolean attribute_operator_expr_25(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "attribute_operator_expr_25")) return false;
     boolean r;
     Marker m = enter_section_(b);
     r = consumeToken(b, AMP);
-    r = r && attribute_operator_expr_21_1(b, l + 1);
+    r = r && attribute_operator_expr_25_1(b, l + 1);
     exit_section_(b, m, null, r);
     return r;
   }
 
   // &RP
-  private static boolean attribute_operator_expr_21_1(PsiBuilder b, int l) {
-    if (!recursion_guard_(b, l, "attribute_operator_expr_21_1")) return false;
+  private static boolean attribute_operator_expr_25_1(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "attribute_operator_expr_25_1")) return false;
     boolean r;
     Marker m = enter_section_(b, l, _AND_);
     r = consumeToken(b, RP);
@@ -1087,19 +1082,19 @@ public class C3Parser implements PsiParser, LightPsiParser {
   }
 
   // AMP? LBT RBT
-  private static boolean attribute_operator_expr_25(PsiBuilder b, int l) {
-    if (!recursion_guard_(b, l, "attribute_operator_expr_25")) return false;
+  private static boolean attribute_operator_expr_29(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "attribute_operator_expr_29")) return false;
     boolean r;
     Marker m = enter_section_(b);
-    r = attribute_operator_expr_25_0(b, l + 1);
+    r = attribute_operator_expr_29_0(b, l + 1);
     r = r && consumeTokens(b, 0, LBT, RBT);
     exit_section_(b, m, null, r);
     return r;
   }
 
   // AMP?
-  private static boolean attribute_operator_expr_25_0(PsiBuilder b, int l) {
-    if (!recursion_guard_(b, l, "attribute_operator_expr_25_0")) return false;
+  private static boolean attribute_operator_expr_29_0(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "attribute_operator_expr_29_0")) return false;
     consumeToken(b, AMP);
     return true;
   }
@@ -1176,113 +1171,6 @@ public class C3Parser implements PsiParser, LightPsiParser {
     if (!r) r = non_generic_base_type_content(b, l + 1);
     exit_section_(b, l, m, r, false, null);
     return r;
-  }
-
-  // KW_CT_REFLECT grouped_expr
-  private static boolean base_type_14(PsiBuilder b, int l) {
-    if (!recursion_guard_(b, l, "base_type_14")) return false;
-    boolean r;
-    Marker m = enter_section_(b);
-    r = consumeToken(b, KW_CT_REFLECT);
-    r = r && grouped_expr(b, l + 1);
-    exit_section_(b, m, null, r);
-    return r;
-  }
-
-  // KW_CT_TYPEOF grouped_expr
-  private static boolean base_type_15(PsiBuilder b, int l) {
-    if (!recursion_guard_(b, l, "base_type_15")) return false;
-    boolean r;
-    Marker m = enter_section_(b);
-    r = consumeToken(b, KW_CT_TYPEOF);
-    r = r && grouped_expr(b, l + 1);
-    exit_section_(b, m, null, r);
-    return r;
-  }
-
-  // KW_CT_TYPEFROM const_paren_expr
-  private static boolean base_type_16(PsiBuilder b, int l) {
-    if (!recursion_guard_(b, l, "base_type_16")) return false;
-    boolean r;
-    Marker m = enter_section_(b);
-    r = consumeToken(b, KW_CT_TYPEFROM);
-    r = r && const_paren_expr(b, l + 1);
-    exit_section_(b, m, null, r);
-    return r;
-  }
-
-  /* ********************************************************** */
-  // non_generic_base_type_content
-  public static boolean non_generic_base_type(PsiBuilder b, int l) {
-    if (!recursion_guard_(b, l, "non_generic_base_type")) return false;
-    boolean r;
-    Marker m = enter_section_(b, l, _NONE_, BASE_TYPE, "<base type>");
-    r = non_generic_base_type_content(b, l + 1);
-    exit_section_(b, l, m, r, false, null);
-    return r;
-  }
-
-  // KW_VOID
-  //     | KW_BOOL
-  //     | integer_type
-  //     | float_type
-  //     | KW_IPTR
-  //     | KW_UPTR
-  //     | KW_SZ
-  //     | KW_UNTYPEDLIST
-  //     | KW_USZ
-  //     | KW_FAULT
-  //     | KW_ANY
-  //     | KW_TYPEID
-  //     | non_generic_struct_type
-  //     | CT_TYPE_IDENT
-  //     | KW_CT_REFLECT grouped_expr
-  //     | KW_CT_TYPEOF grouped_expr
-  //     | KW_CT_TYPEFROM const_paren_expr
-  private static boolean non_generic_base_type_content(PsiBuilder b, int l) {
-    if (!recursion_guard_(b, l, "non_generic_base_type_content")) return false;
-    boolean r;
-    r = consumeToken(b, KW_VOID);
-    if (!r) r = consumeToken(b, KW_BOOL);
-    if (!r) r = integer_type(b, l + 1);
-    if (!r) r = float_type(b, l + 1);
-    if (!r) r = consumeToken(b, KW_IPTR);
-    if (!r) r = consumeToken(b, KW_UPTR);
-    if (!r) r = consumeToken(b, KW_SZ);
-    if (!r) r = consumeToken(b, KW_UNTYPEDLIST);
-    if (!r) r = consumeToken(b, KW_USZ);
-    if (!r) r = consumeToken(b, KW_FAULT);
-    if (!r) r = consumeToken(b, KW_ANY);
-    if (!r) r = consumeToken(b, KW_TYPEID);
-    if (!r) r = non_generic_struct_type(b, l + 1);
-    if (!r) r = consumeToken(b, CT_TYPE_IDENT);
-    if (!r) r = base_type_14(b, l + 1);
-    if (!r) r = base_type_15(b, l + 1);
-    if (!r) r = base_type_16(b, l + 1);
-    return r;
-  }
-
-  /* ********************************************************** */
-  // non_generic_base_type type_suffix*
-  public static boolean non_generic_type(PsiBuilder b, int l) {
-    if (!recursion_guard_(b, l, "non_generic_type")) return false;
-    boolean r;
-    Marker m = enter_section_(b, l, _NONE_, TYPE, "<type>");
-    r = non_generic_base_type(b, l + 1);
-    r = r && non_generic_type_1(b, l + 1);
-    exit_section_(b, l, m, r, false, null);
-    return r;
-  }
-
-  // type_suffix*
-  private static boolean non_generic_type_1(PsiBuilder b, int l) {
-    if (!recursion_guard_(b, l, "non_generic_type_1")) return false;
-    while (true) {
-      int c = current_position_(b);
-      if (!type_suffix(b, l + 1)) break;
-      if (!empty_element_parsed_guard_(b, "non_generic_type_1", c)) break;
-    }
-    return true;
   }
 
   /* ********************************************************** */
@@ -3966,34 +3854,42 @@ public class C3Parser implements PsiParser, LightPsiParser {
   }
 
   /* ********************************************************** */
-  // LP type_name (COMMA type)* RP
+  // LP path? type_name (COMMA type)* RP
   public static boolean interface_impl(PsiBuilder b, int l) {
     if (!recursion_guard_(b, l, "interface_impl")) return false;
     if (!nextTokenIs(b, LP)) return false;
     boolean r;
     Marker m = enter_section_(b);
     r = consumeToken(b, LP);
+    r = r && interface_impl_1(b, l + 1);
     r = r && type_name(b, l + 1);
-    r = r && interface_impl_2(b, l + 1);
+    r = r && interface_impl_3(b, l + 1);
     r = r && consumeToken(b, RP);
     exit_section_(b, m, INTERFACE_IMPL, r);
     return r;
   }
 
+  // path?
+  private static boolean interface_impl_1(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "interface_impl_1")) return false;
+    path(b, l + 1);
+    return true;
+  }
+
   // (COMMA type)*
-  private static boolean interface_impl_2(PsiBuilder b, int l) {
-    if (!recursion_guard_(b, l, "interface_impl_2")) return false;
+  private static boolean interface_impl_3(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "interface_impl_3")) return false;
     while (true) {
       int c = current_position_(b);
-      if (!interface_impl_2_0(b, l + 1)) break;
-      if (!empty_element_parsed_guard_(b, "interface_impl_2", c)) break;
+      if (!interface_impl_3_0(b, l + 1)) break;
+      if (!empty_element_parsed_guard_(b, "interface_impl_3", c)) break;
     }
     return true;
   }
 
   // COMMA type
-  private static boolean interface_impl_2_0(PsiBuilder b, int l) {
-    if (!recursion_guard_(b, l, "interface_impl_2_0")) return false;
+  private static boolean interface_impl_3_0(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "interface_impl_3_0")) return false;
     boolean r;
     Marker m = enter_section_(b);
     r = consumeToken(b, COMMA);
@@ -4735,6 +4631,136 @@ public class C3Parser implements PsiParser, LightPsiParser {
     r = expr(b, l + 1, -1);
     if (!r) r = consumeToken(b, KW_DEFAULT);
     return r;
+  }
+
+  /* ********************************************************** */
+  // non_generic_base_type_content
+  public static boolean non_generic_base_type(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "non_generic_base_type")) return false;
+    boolean r;
+    Marker m = enter_section_(b, l, _NONE_, BASE_TYPE, "<non generic base type>");
+    r = non_generic_base_type_content(b, l + 1);
+    exit_section_(b, l, m, r, false, null);
+    return r;
+  }
+
+  /* ********************************************************** */
+  // KW_VOID
+  //     | KW_BOOL
+  //     | integer_type
+  //     | float_type
+  //     | KW_IPTR
+  //     | KW_UPTR
+  //     | KW_SZ
+  //     | KW_UNTYPEDLIST
+  //     | KW_USZ
+  //     | KW_FAULT
+  //     | KW_ANY
+  //     | KW_TYPEID
+  //     | non_generic_struct_type
+  //     | CT_TYPE_IDENT
+  //     | KW_CT_REFLECT grouped_expr
+  //     | KW_CT_TYPEOF grouped_expr
+  //     | KW_CT_TYPEFROM const_paren_expr
+  static boolean non_generic_base_type_content(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "non_generic_base_type_content")) return false;
+    boolean r;
+    Marker m = enter_section_(b);
+    r = consumeToken(b, KW_VOID);
+    if (!r) r = consumeToken(b, KW_BOOL);
+    if (!r) r = integer_type(b, l + 1);
+    if (!r) r = float_type(b, l + 1);
+    if (!r) r = consumeToken(b, KW_IPTR);
+    if (!r) r = consumeToken(b, KW_UPTR);
+    if (!r) r = consumeToken(b, KW_SZ);
+    if (!r) r = consumeToken(b, KW_UNTYPEDLIST);
+    if (!r) r = consumeToken(b, KW_USZ);
+    if (!r) r = consumeToken(b, KW_FAULT);
+    if (!r) r = consumeToken(b, KW_ANY);
+    if (!r) r = consumeToken(b, KW_TYPEID);
+    if (!r) r = non_generic_struct_type(b, l + 1);
+    if (!r) r = consumeToken(b, CT_TYPE_IDENT);
+    if (!r) r = non_generic_base_type_content_14(b, l + 1);
+    if (!r) r = non_generic_base_type_content_15(b, l + 1);
+    if (!r) r = non_generic_base_type_content_16(b, l + 1);
+    exit_section_(b, m, null, r);
+    return r;
+  }
+
+  // KW_CT_REFLECT grouped_expr
+  private static boolean non_generic_base_type_content_14(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "non_generic_base_type_content_14")) return false;
+    boolean r;
+    Marker m = enter_section_(b);
+    r = consumeToken(b, KW_CT_REFLECT);
+    r = r && grouped_expr(b, l + 1);
+    exit_section_(b, m, null, r);
+    return r;
+  }
+
+  // KW_CT_TYPEOF grouped_expr
+  private static boolean non_generic_base_type_content_15(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "non_generic_base_type_content_15")) return false;
+    boolean r;
+    Marker m = enter_section_(b);
+    r = consumeToken(b, KW_CT_TYPEOF);
+    r = r && grouped_expr(b, l + 1);
+    exit_section_(b, m, null, r);
+    return r;
+  }
+
+  // KW_CT_TYPEFROM const_paren_expr
+  private static boolean non_generic_base_type_content_16(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "non_generic_base_type_content_16")) return false;
+    boolean r;
+    Marker m = enter_section_(b);
+    r = consumeToken(b, KW_CT_TYPEFROM);
+    r = r && const_paren_expr(b, l + 1);
+    exit_section_(b, m, null, r);
+    return r;
+  }
+
+  /* ********************************************************** */
+  // path? TYPE_IDENT
+  static boolean non_generic_struct_type(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "non_generic_struct_type")) return false;
+    if (!nextTokenIs(b, "", IDENT, TYPE_IDENT)) return false;
+    boolean r;
+    Marker m = enter_section_(b);
+    r = non_generic_struct_type_0(b, l + 1);
+    r = r && consumeToken(b, TYPE_IDENT);
+    exit_section_(b, m, null, r);
+    return r;
+  }
+
+  // path?
+  private static boolean non_generic_struct_type_0(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "non_generic_struct_type_0")) return false;
+    path(b, l + 1);
+    return true;
+  }
+
+  /* ********************************************************** */
+  // non_generic_base_type type_suffix*
+  public static boolean non_generic_type(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "non_generic_type")) return false;
+    boolean r;
+    Marker m = enter_section_(b, l, _NONE_, TYPE, "<non generic type>");
+    r = non_generic_base_type(b, l + 1);
+    r = r && non_generic_type_1(b, l + 1);
+    exit_section_(b, l, m, r, false, null);
+    return r;
+  }
+
+  // type_suffix*
+  private static boolean non_generic_type_1(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "non_generic_type_1")) return false;
+    while (true) {
+      int c = current_position_(b);
+      if (!type_suffix(b, l + 1)) break;
+      if (!empty_element_parsed_guard_(b, "non_generic_type_1", c)) break;
+    }
+    return true;
   }
 
   /* ********************************************************** */
@@ -5662,27 +5688,6 @@ public class C3Parser implements PsiParser, LightPsiParser {
   private static boolean struct_type_2(PsiBuilder b, int l) {
     if (!recursion_guard_(b, l, "struct_type_2")) return false;
     generic_parameters(b, l + 1);
-    return true;
-  }
-
-  /* ********************************************************** */
-  // path? TYPE_IDENT
-  static boolean non_generic_struct_type(PsiBuilder b, int l) {
-    if (!recursion_guard_(b, l, "non_generic_struct_type")) return false;
-    if (!nextTokenIs(b, "", IDENT, TYPE_IDENT)) return false;
-    boolean r, p;
-    Marker m = enter_section_(b, l, _NONE_);
-    r = non_generic_struct_type_0(b, l + 1);
-    r = r && consumeToken(b, TYPE_IDENT);
-    p = r; // pin = 2
-    exit_section_(b, l, m, r, p, null);
-    return r || p;
-  }
-
-  // path?
-  private static boolean non_generic_struct_type_0(PsiBuilder b, int l) {
-    if (!recursion_guard_(b, l, "non_generic_struct_type_0")) return false;
-    path(b, l + 1);
     return true;
   }
 

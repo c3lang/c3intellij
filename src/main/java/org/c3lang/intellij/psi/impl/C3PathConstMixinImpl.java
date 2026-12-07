@@ -99,9 +99,51 @@ public abstract class C3PathConstMixinImpl extends C3PsiNamedElementImpl impleme
 				else if (el instanceof C3ConstDeclarationStmt) consts.add(el);
 				else if (el instanceof C3FaultDefinition) faults.add(el);
 			}
+			if (result.size() > 1 || (!result.isEmpty() && !consts.isEmpty()))
+			{
+				java.util.List<C3PsiElement> expected = constantsOfExpectedEnum(result);
+				if (!expected.isEmpty()) return expected;
+			}
 			if (!result.isEmpty()) return result;
 			if (!consts.isEmpty()) return consts;
 			return faults;
+		}
+
+		/**
+		 * A bare constant takes its enum from the type the context expects:
+		 * in {@code decl.instr = AT} the enum of {@code decl.instr}. Returns
+		 * the candidates of that enum, or nothing when the context has no
+		 * type or none of the candidates belongs to it.
+		 */
+		private @NotNull java.util.List<C3PsiElement> constantsOfExpectedEnum(
+				@NotNull java.util.List<C3PsiElement> candidates)
+		{
+			if (myElement.getPath() != null) return java.util.List.of();
+			if (!(myElement.getParent() instanceof C3PathConstExpr expr)) return java.util.List.of();
+			String expected = org.c3lang.intellij.types.TypeChecker.expectedTypeOf(expr);
+			if (expected == null) return java.util.List.of();
+			String expectedName = shortTypeName(expected);
+			java.util.List<C3PsiElement> matching = new java.util.ArrayList<>();
+			for (C3PsiElement candidate : candidates)
+			{
+				C3EnumDeclaration enumDecl =
+					com.intellij.psi.util.PsiTreeUtil.getParentOfType(candidate, C3EnumDeclaration.class);
+				if (enumDecl != null && expectedName.equals(enumDecl.getTypeName().getText().strip()))
+				{
+					matching.add(candidate);
+				}
+			}
+			return matching;
+		}
+
+		private static @NotNull String shortTypeName(@NotNull String type)
+		{
+			String name = type.strip();
+			if (name.endsWith("?")) name = name.substring(0, name.length() - 1).strip();
+			int generic = name.indexOf('{');
+			if (generic > 0) name = name.substring(0, generic).strip();
+			int separator = name.lastIndexOf("::");
+			return separator >= 0 ? name.substring(separator + 2) : name;
 		}
 
 		@Override

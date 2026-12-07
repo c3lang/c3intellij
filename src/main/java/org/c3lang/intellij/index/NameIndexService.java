@@ -33,7 +33,7 @@ public final class NameIndexService
         if (DumbService.isDumb(project)) return result;
         for (String key : StubIndex.getInstance().getAllKeys(NameIndex.KEY, project))
         {
-            if (key.endsWith(name))
+            if (endsWithName(key, name))
             {
                 for (C3PsiElement element : getElementsByName(key, project))
                 {
@@ -45,6 +45,20 @@ public final class NameIndexService
             }
         }
         return result;
+    }
+
+    /**
+     * Whether {@code key} ends with the whole name {@code name}: equal, or
+     * preceded by a {@code ::} or {@code .} separator. A plain suffix
+     * match would let {@code AT} find {@code TypeKind.FLOAT}.
+     */
+    static boolean endsWithName(@NotNull String key, @NotNull String name)
+    {
+        if (name.isEmpty() || !key.endsWith(name)) return false;
+        int start = key.length() - name.length();
+        if (start == 0) return true;
+        char before = key.charAt(start - 1);
+        return before == ':' || before == '.';
     }
 
     @NotNull

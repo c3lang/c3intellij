@@ -46,6 +46,9 @@
     mixin("path_ident_expr") = "org.c3lang.intellij.psi.impl.C3PathIdentExprMixinImpl"
     implements("path_ident_expr") = "org.c3lang.intellij.psi.C3PathIdentExprMixin"
 
+    // References for `@macro` names in calls.
+    mixin("path_at_ident") = "org.c3lang.intellij.psi.impl.C3PathAtIdentMixinImpl"
+
     mixin("path_const") = "org.c3lang.intellij.psi.impl.C3PathConstMixinImpl"
     implements("path_const") = "org.c3lang.intellij.psi.C3PathConstMixin"
 
@@ -304,8 +307,10 @@ private non_generic_base_type_content ::= KW_VOID
     | KW_CT_REFLECT grouped_expr
     | KW_CT_TYPEOF grouped_expr
     | KW_CT_TYPEFROM const_paren_expr
-non_generic_base_type ::= non_generic_base_type_content
-non_generic_type ::= non_generic_base_type type_suffix*
+// Produce plain BASE_TYPE/TYPE nodes so enum/constdef backing types are
+// C3Type children (getType()), like every other type position.
+non_generic_base_type ::= non_generic_base_type_content { elementType = base_type }
+non_generic_type ::= non_generic_base_type type_suffix* { elementType = type }
 base_type ::= struct_type | non_generic_base_type_content
 
 
@@ -534,7 +539,7 @@ macro_func_body ::= macro_implies_body | IMPLIES expr EOS? | compound_statement
 
 macro_implies_body ::= IMPLIES AT_IDENT call_invocation (compound_statement | IMPLIES expr EOS)
 
-interface_impl ::= LP type_name (COMMA type)* RP
+interface_impl ::= LP path? type_name (COMMA type)* RP
 
 func_name ::= (type DOT)? IDENT
 

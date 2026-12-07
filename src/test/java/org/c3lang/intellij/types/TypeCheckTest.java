@@ -552,6 +552,59 @@ public class TypeCheckTest extends BasePlatformTestCase
             """);
     }
 
+    public void testShortEnumConstantDoesNotMatchLongerNameSuffix()
+    {
+        // `AT` must not resolve to std::core::types::TypeKind.FLOAT.
+        assertNoTypeErrors("""
+            module test;
+            enum Instruction { AT, OFFSET }
+            struct Decl { Instruction instr; }
+            fn void f(Decl* decl)
+            {
+                switch (decl.instr)
+                {
+                    case AT:
+                        decl.instr = OFFSET;
+                    case OFFSET:
+                        decl.instr = AT;
+                }
+                Instruction i = AT;
+            }
+            """);
+    }
+
+    public void testSharedEnumConstantNameUsesExpectedType()
+    {
+        // Both enums have AT: the left side / switch value picks the enum.
+        assertNoTypeErrors("""
+            module test;
+            enum Instruction { AT, OFFSET }
+            enum Place { HOME, AT }
+            struct Decl { Instruction instr; Place place; }
+            fn void f(Decl* decl)
+            {
+                switch (decl.instr)
+                {
+                    case AT:
+                        decl.instr = OFFSET;
+                    case OFFSET:
+                        decl.instr = AT;
+                }
+                switch (decl.place)
+                {
+                    case AT:
+                        decl.place = HOME;
+                    default:
+                        decl.place = AT;
+                }
+                Instruction i = AT;
+                Place p = AT;
+                bool b = decl.instr == AT;
+                bool c = decl.place != AT;
+            }
+            """);
+    }
+
     public void testEnumAccessOk()
     {
         assertNoTypeErrors("""
@@ -666,7 +719,15 @@ public class TypeCheckTest extends BasePlatformTestCase
             {
                 var temp = a;
             }
-            macro void swap2(&x)
+            macro void swap2(#x)
+            {
+            }
+            struct Map { int x; }
+            macro Map* Map.init_with(&self, int a, ..., int capacity = 16)
+            {
+                return self;
+            }
+            macro void typed_expr(int #x)
             {
             }
             """);
@@ -681,7 +742,9 @@ public class TypeCheckTest extends BasePlatformTestCase
                 warnings.add(info.getDescription());
             }
         }
-        assertEquals("Expected one macro-name warning, got: " + warnings, 1, warnings.size());
+        assertEquals("Only the #expr macros warn, not the &self method macro, got: " + warnings, 2, warnings.size());
+        assertTrue(warnings.stream().anyMatch(w -> w.contains("'swap2'")));
+        assertTrue(warnings.stream().anyMatch(w -> w.contains("'typed_expr'")));
     }
 
     public void testAliasOk()

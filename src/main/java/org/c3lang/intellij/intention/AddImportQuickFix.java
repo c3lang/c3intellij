@@ -12,6 +12,7 @@ import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
 import com.intellij.psi.util.PsiTreeUtil;
 import org.c3lang.intellij.completion.PsiElementUtils;
+import org.c3lang.intellij.completion.TypeCompletionContributor;
 import org.c3lang.intellij.psi.C3DefaultModuleSection;
 import org.c3lang.intellij.psi.C3FullyQualifiedNamePsiElement;
 import org.c3lang.intellij.psi.C3ImportDecl;
@@ -92,21 +93,30 @@ public class AddImportQuickFix extends LocalQuickFixAndIntentionActionOnPsiEleme
             ImportAction importAction = addImportAsText(importIntention, moduleSection);
             if (importAction != null)
             {
-                if (!hasAmbiguousShortQualifier(moduleSection, importAction.getModuleName())) path.shorten();
+                // Check the module the path names, not importAction's module: for an
+                // already-visible prefix that is the prefix, but shorten() keeps the
+                // path's own last segment.
+                if (!hasAmbiguousShortQualifier(moduleSection, importIntention, project)) path.shorten();
                 importAction.write(document);
                 PsiDocumentManager.getInstance(project).commitDocument(document);
             }
         });
     }
 
+    /**
+     * Shortening {@code second::sub::Foo} to {@code sub::Foo} is ambiguous
+     * when {@code sub} already names another module visible here: an
+     * import, a submodule an import covers, or the current module. Uses the
+     * same resolution as qualified completion, so the two always agree.
+     */
     private static boolean hasAmbiguousShortQualifier(
             @NotNull C3ModuleDefinition moduleSection,
-            @NotNull ModuleName moduleName)
+            @NotNull ModuleName moduleName,
+            @NotNull Project project)
     {
-        ModuleName currentModule = moduleSection.getModuleName();
-        return moduleSection.getImports().stream().anyMatch(imported -> !imported.equals(moduleName))
-            || currentModule != null && !currentModule.equals(moduleName)
-                && currentModule.getSuffix().equals(moduleName.getSuffix());
+        return TypeCompletionContributor.resolveQualifierModules(moduleName.getSuffix(), moduleSection, project)
+            .stream()
+            .anyMatch(visible -> !visible.equals(moduleName.getValue()));
     }
 
     public static @Nullable ModuleName addImport(

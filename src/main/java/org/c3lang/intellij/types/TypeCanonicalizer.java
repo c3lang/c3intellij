@@ -416,6 +416,104 @@ public final class TypeCanonicalizer
     }
 
     /**
+     * Whether {@code type}'s module really declares a type of that name, as
+     * opposed to a module guessed for an unresolved receiver.
+     */
+    public static boolean isDeclaredInItsModule(@NotNull FullyQualifiedName type, @NotNull Project project)
+    {
+        ModuleName module = type.getModule();
+        if (module == null || DumbService.isDumb(project)) return false;
+        String shortName = TypeChecker.shortName(TypeChecker.normalize(type.getName()));
+        try
+        {
+            return !findIndexElements(TypeIndex.KEY, C3TypeName.class, shortName, project,
+                typeName -> typeName.getText().strip().equals(shortName)
+                    && module.equals(ModuleName.from(typeName))).isEmpty();
+        }
+        catch (Exception ignored)
+        {
+            return false;
+        }
+    }
+
+    /**
+     * One step along an {@code inline} typedef: for {@code typedef TcpSocket =
+     * inline Socket;} returns {@code Socket}, resolved from the typedef's own
+     * file (its module and imports), so it names the right {@code Socket}
+     * even when another module declares one too. Returns {@code null} when
+     * {@code type} is not an inline typedef or its declaration is ambiguous.
+     * Members of the returned type are members of {@code type} as well.
+     */
+    public static @Nullable FullyQualifiedName inlineTypedefTarget(
+            @NotNull FullyQualifiedName type,
+            @NotNull Project project)
+    {
+        if (DumbService.isDumb(project)) return null;
+        String name = type.getName();
+        if (!isUserTypeName(name)) return null;
+        String shortName = TypeChecker.shortName(TypeChecker.normalize(name));
+        List<C3TypeName> declarations;
+        try
+        {
+            // Every kind of type declaration, not only typedefs: a struct of
+            // that name in the receiver's module must win over a typedef of
+            // the same name elsewhere.
+            declarations = findIndexElements(TypeIndex.KEY, C3TypeName.class, shortName, project,
+                typeName -> typeName.getText().strip().equals(shortName));
+        }
+        catch (Exception ignored)
+        {
+            return null;
+        }
+
+        C3TypeName match = null;
+        ModuleName wantedModule = type.getModule();
+        if (wantedModule != null)
+        {
+            for (C3TypeName candidate : declarations)
+            {
+                if (wantedModule.equals(ModuleName.from(candidate)))
+                {
+                    match = candidate;
+                    break;
+                }
+            }
+        }
+        if (match == null)
+        {
+            // No declaration in the receiver's module: its module is a guess
+            // (an unresolved receiver). Accept a typedef only when it is the
+            // sole type of that name anywhere.
+            if (declarations.size() == 1) match = declarations.get(0);
+        }
+        if (match == null || !(match.getParent() instanceof C3TypedefDecl typedef)) return null;
+        if (!hasInlineModifier(typedef)) return null;
+
+        C3TypedefType typedefType = typedef.getTypedefType();
+        if (typedefType == null) return null;
+        C3Type target = typedefType.getType();
+        // `typedef_type` prefers `expr`: a plain `inline Socket` parses as a
+        // `type_expr` wrapping the type (see underlyingTypeText).
+        if (target == null && typedefType.getExpr() instanceof C3TypeExpr typeExpr)
+        {
+            try
+            {
+                target = typeExpr.getType();
+            }
+            catch (Exception ignored)
+            {
+                target = null;
+            }
+        }
+        if (target == null) return null;
+        org.c3lang.intellij.psi.C3ModuleDefinition definition =
+            com.intellij.psi.util.PsiTreeUtil.getParentOfType(typedef, org.c3lang.intellij.psi.C3ModuleDefinition.class);
+        if (definition == null) return null;
+        List<FullyQualifiedName> resolved = definition.resolve(target);
+        return resolved.size() == 1 ? resolved.get(0) : null;
+    }
+
+    /**
      * Underlying text of an {@code inline} typedef, convertible both ways.
      */
     private static @Nullable String resolveInlineTypedef(

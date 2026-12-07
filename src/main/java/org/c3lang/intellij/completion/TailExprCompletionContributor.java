@@ -22,9 +22,16 @@ import org.c3lang.intellij.psi.C3PathIdent;
 import org.c3lang.intellij.psi.C3PathIdentExpr;
 import org.c3lang.intellij.psi.C3Types;
 import org.c3lang.intellij.psi.FullyQualifiedName;
+import org.c3lang.intellij.psi.C3ModuleDefinition;
+import org.c3lang.intellij.psi.C3FuncName;
+import org.c3lang.intellij.psi.C3MacroName;
+import org.c3lang.intellij.psi.C3Type;
+import org.c3lang.intellij.psi.ModuleName;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.c3lang.intellij.types.TypeChecker;
+import org.c3lang.intellij.types.TypeCanonicalizer;
+import com.intellij.openapi.project.Project;
 
 import com.intellij.codeInsight.completion.PrioritizedLookupElement;
 import org.c3lang.intellij.psi.C3CallablePsiElement;
@@ -33,6 +40,8 @@ import org.c3lang.intellij.psi.ShortType;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 
 import static com.intellij.patterns.PlatformPatterns.psiElement;
@@ -97,29 +106,152 @@ public final class TailExprCompletionContributor extends CompletionProvider<Comp
 			}
 		}
 
-		List<Pair<AccessPath, String>> fields =
-			StructService.INSTANCE.getFields(rootType, idents, parameters.getPosition().getProject());
+		Project project = parameters.getPosition().getProject();
+		// `typedef TcpSocket = inline Socket;`: the members of Socket are
+		// members of TcpSocket too. Only for a direct `s.` access, since a
+		// longer access path has already moved past the receiver's own type.
+		List<FullyQualifiedName> receiverTypes = idents.size() == 1
+			? inlineChain(rootType, project)
+			: List.of(rootType);
 
-		for (Pair<AccessPath, String> field : fields)
+		// A member declared closer to the receiver's own type hides an
+		// inlined one of the same name.
+		Set<String> seenFields = new HashSet<>();
+		for (FullyQualifiedName receiverType : receiverTypes)
 		{
-			AccessPath accessPath = field.getFirst();
-			if (accessPath.getSegments().size() != 1) continue;
+			for (Pair<AccessPath, String> field : StructService.INSTANCE.getFields(receiverType, idents, project))
+			{
+				AccessPath accessPath = field.getFirst();
+				if (accessPath.getSegments().size() != 1) continue;
+				if (receiverType != rootType && seenFields.contains(accessPath.getName())) continue;
+				seenFields.add(accessPath.getName());
 
-			scopedResult.addElement(
-				LookupElementBuilder.create(accessPath.getName())
-					.withPresentableText(accessPath.getName())
-					.withIcon(C3Icons.Nodes.STRUCT_FIELD)
-					.withTypeText(field.getSecond())
-			);
+				scopedResult.addElement(
+					LookupElementBuilder.create(accessPath.getName())
+						.withPresentableText(accessPath.getName())
+						.withIcon(C3Icons.Nodes.STRUCT_FIELD)
+						.withTypeText(field.getSecond())
+				);
+			}
 		}
 
+		Set<String> seenMethods = new HashSet<>();
+		for (FullyQualifiedName receiverType : receiverTypes)
+		{
+			addMethodCompletions(receiverType, receiverType == rootType, seenMethods, project, scopedResult);
+		}
+	}
+
+	private static final int MAX_INLINE_DEPTH = 8;
+
+	/**
+	 * The receiver's type followed by each type it inlines, nearest first:
+	 * {@code [TcpSocket, Socket]} for {@code typedef TcpSocket = inline Socket;}.
+	 */
+	private static @NotNull List<FullyQualifiedName> inlineChain(
+			@NotNull FullyQualifiedName rootType,
+			@NotNull Project project)
+	{
+		List<FullyQualifiedName> chain = new ArrayList<>();
+		chain.add(rootType);
+		Set<String> seen = new HashSet<>();
+		seen.add(rootType.getFullName());
+		FullyQualifiedName current = rootType;
+		for (int depth = 0; depth < MAX_INLINE_DEPTH; depth++)
+		{
+			FullyQualifiedName next = TypeCanonicalizer.inlineTypedefTarget(current, project);
+			if (next == null || !seen.add(next.getFullName())) break;
+			chain.add(next);
+			current = next;
+		}
+		return chain;
+	}
+
+	/**
+	 * Whether {@code method} is declared on the receiver's type, which lives
+	 * in {@code receiverModule}. The method's owner type ({@code Foo} in
+	 * {@code fn void Foo.m()}) is resolved in the method's own file: when that
+	 * gives a type its module really declares, that answers it. Otherwise
+	 * (unresolved, or only a guessed module) fall back to whether the
+	 * method's file can see the receiver's module at all, so a valid
+	 * extension method is never lost to a failed resolve.
+	 */
+	private static boolean isMethodOf(
+			@NotNull C3CallablePsiElement method,
+			@NotNull ModuleName receiverModule,
+			@NotNull Project project,
+			@NotNull java.util.Map<String, Boolean> declaredCache)
+	{
+		C3ModuleDefinition methodModule = PsiTreeUtil.getParentOfType(method, C3ModuleDefinition.class);
+		if (methodModule == null) return true;
+
+		C3Type ownerType = ownerTypeOf(method);
+		if (ownerType != null)
+		{
+			List<FullyQualifiedName> resolved;
+			try
+			{
+				resolved = methodModule.resolve(ownerType);
+			}
+			catch (Exception ignored)
+			{
+				resolved = List.of();
+			}
+			if (resolved.size() == 1)
+			{
+				FullyQualifiedName owner = resolved.get(0);
+				if (owner.getModule() != null && declaredCache.computeIfAbsent(owner.getFullName(),
+					key -> TypeCanonicalizer.isDeclaredInItsModule(owner, project)))
+				{
+					return receiverModule.equals(owner.getModule());
+				}
+			}
+		}
+		return methodModule.containsImportOrSameModule(receiverModule);
+	}
+
+	/** {@code Foo} in {@code fn void Foo.m()} or {@code macro Foo.m()}. */
+	private static @Nullable C3Type ownerTypeOf(@NotNull C3CallablePsiElement method)
+	{
+		C3FuncName funcName = PsiTreeUtil.findChildOfType(method, C3FuncName.class);
+		if (funcName != null) return funcName.getType();
+		C3MacroName macroName = PsiTreeUtil.findChildOfType(method, C3MacroName.class);
+		return macroName != null ? macroName.getType() : null;
+	}
+
+	private static void addMethodCompletions(
+			@NotNull FullyQualifiedName receiverType,
+			boolean ownType,
+			@NotNull Set<String> seenMethods,
+			@NotNull Project project,
+			@NotNull CompletionResultSet scopedResult)
+	{
+		FullyQualifiedName rootType = receiverType;
 		Collection<C3CallablePsiElement> methods =
-			NameIndexService.INSTANCE.findMethodsForType(rootType, null, parameters.getPosition().getProject());
+			NameIndexService.INSTANCE.findMethodsForType(receiverType, null, project);
+		// findMethodsForType matches the receiver by short name, so methods of
+		// every module's `Socket` come back. When the receiver's module is
+		// known, keep only methods declared on that very type.
+		ModuleName receiverModule = receiverType.getModule();
+		boolean filterByModule = receiverModule != null
+			&& TypeCanonicalizer.isDeclaredInItsModule(receiverType, project);
+		// Each check scans the type index: answer it once per owner type.
+		java.util.Map<String, Boolean> declaredCache = new java.util.HashMap<>();
 		for (C3CallablePsiElement method : methods)
 		{
+			// Interface methods have no owner type and are matched through
+			// their interface instead: leave them alone.
+			if (filterByModule && method.getType() != null
+				&& !isMethodOf(method, receiverModule, project, declaredCache))
+			{
+				continue;
+			}
 			String fullMethodName = method.getFqName().getName();
 			int dotIndex = fullMethodName.lastIndexOf('.');
 			String methodName = dotIndex >= 0 ? fullMethodName.substring(dotIndex + 1) : fullMethodName;
+			// The receiver's own methods are all listed, as before; an inlined
+			// method is skipped when a nearer type already offers that name.
+			if (!ownType && seenMethods.contains(methodName)) continue;
 
 			List<String> params = new ArrayList<>();
 			List<ParamType> paramTypes = method.getParameterTypes();
@@ -165,6 +297,7 @@ public final class TailExprCompletionContributor extends CompletionProvider<Comp
 					}
 				});
 
+			seenMethods.add(methodName);
 			scopedResult.addElement(PrioritizedLookupElement.withPriority(builder, 1.0));
 		}
 	}

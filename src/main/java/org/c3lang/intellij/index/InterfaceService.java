@@ -135,19 +135,149 @@ public final class InterfaceService
             @Nullable ModuleName fallbackModule)
     {
         List<String> contractTexts = new ArrayList<>();
-        contractTexts.add(impl.getTypeName().getText());
+        contractTexts.add(org.c3lang.intellij.psi.reference.C3InterfaceReference.firstContractText(impl));
         for (C3Type contractType : impl.getTypeList())
         {
             contractTexts.add(contractType.getText());
         }
-        List<ModuleName> imports = ModuleName.getImportList(declaration);
+        Project project = declaration.getProject();
         for (String text : contractTexts)
         {
-            for (FullyQualifiedName fqn : contractCandidates(text, fallbackModule, imports))
+            for (FullyQualifiedName chosen : chooseContract(text, fallbackModule, declaration, project))
             {
-                if (!result.contains(fqn)) result.add(fqn);
+                if (!result.contains(chosen)) result.add(chosen);
             }
         }
+    }
+
+    /**
+     * How a contract entry such as {@code Iface} or {@code mod::Iface}
+     * resolves: to one interface, ambiguously to several, or to none.
+     * {@code textual} holds the name-only candidates, for callers that need
+     * a fallback when nothing is indexed.
+     */
+    public record ContractResolution(
+            @Nullable FullyQualifiedName resolved,
+            @NotNull List<FullyQualifiedName> ambiguous,
+            @NotNull List<FullyQualifiedName> textual)
+    {
+        public boolean isAmbiguous()
+        {
+            return ambiguous.size() > 1;
+        }
+    }
+
+    /**
+     * Resolves a contract entry the way a name lookup does. A qualified
+     * {@code mod::Iface} names that module. A bare {@code Iface} is the own
+     * module's when it declares one (it shadows imports); otherwise it must
+     * be declared in exactly one module the imports make visible, whether
+     * directly imported or a submodule a recursive import covers. Two or
+     * more is ambiguous.
+     */
+    public @NotNull ContractResolution resolveContract(
+            @NotNull String text,
+            @Nullable ModuleName contextModule,
+            @NotNull C3PsiElement context,
+            @NotNull Project project)
+    {
+        List<FullyQualifiedName> textual = visibleContractCandidates(text, contextModule, context, project);
+        if (textual.isEmpty()) return new ContractResolution(null, List.of(), textual);
+
+        if (stripSuffixes(text).contains("::"))
+        {
+            FullyQualifiedName pinned = textual.get(0);
+            org.c3lang.intellij.psi.C3ModuleDefinition definition =
+                PsiTreeUtil.getParentOfType(context, org.c3lang.intellij.psi.C3ModuleDefinition.class, false);
+            // The exact module counts only when it is visible (imported,
+            // the own module or its parent): an unimported module that
+            // happens to match the path must not win.
+            boolean exactVisible = definition == null || definition.getVisibleModulePrefix(pinned.getModule()) != null;
+            if (exactVisible && !findInterfaceDefinitions(pinned, project).isEmpty())
+            {
+                return new ContractResolution(pinned, List.of(), textual);
+            }
+            // A shortened path, `x::Iface` for `aa::x::Iface`: any visible
+            // module whose name ends in the qualifier.
+            if (definition == null || pinned.getModule() == null)
+            {
+                return new ContractResolution(null, List.of(), textual);
+            }
+            List<FullyQualifiedName> declared = new ArrayList<>();
+            for (String module : org.c3lang.intellij.completion.TypeCompletionContributor.resolveQualifierModules(
+                    pinned.getModule().getValue(), definition, project))
+            {
+                FullyQualifiedName candidate = new FullyQualifiedName(new ModuleName(module), pinned.getName());
+                if (!declared.contains(candidate) && !findInterfaceDefinitions(candidate, project).isEmpty())
+                {
+                    declared.add(candidate);
+                }
+            }
+            if (declared.size() == 1) return new ContractResolution(declared.get(0), List.of(), textual);
+            return new ContractResolution(null, declared, textual);
+        }
+
+        // visibleContractCandidates puts the own module's name first.
+        FullyQualifiedName own = textual.get(0);
+        if (declaresInOwnModule(own, project))
+        {
+            return new ContractResolution(own, List.of(), textual);
+        }
+        List<FullyQualifiedName> declared = new ArrayList<>();
+        for (int i = 1; i < textual.size(); i++)
+        {
+            FullyQualifiedName candidate = textual.get(i);
+            if (!declared.contains(candidate) && !findInterfaceDefinitions(candidate, project).isEmpty())
+            {
+                declared.add(candidate);
+            }
+        }
+        if (declared.size() == 1) return new ContractResolution(declared.get(0), List.of(), textual);
+        return new ContractResolution(null, declared, textual);
+    }
+
+    /**
+     * Whether the own module declares the interface. A file without a
+     * {@code module} line has no module name, and a module-less lookup
+     * matches the name in every module: count only interfaces that are
+     * themselves declared without a module, or an unimported module's
+     * interface would shadow the imported ones.
+     */
+    private boolean declaresInOwnModule(@NotNull FullyQualifiedName own, @NotNull Project project)
+    {
+        List<C3InterfaceDefinition> definitions = findInterfaceDefinitions(own, project);
+        if (own.getModule() != null) return !definitions.isEmpty();
+        for (C3InterfaceDefinition definition : definitions)
+        {
+            if (ModuleName.from(definition) == null) return true;
+        }
+        return false;
+    }
+
+    /**
+     * The interfaces a struct is checked against for one contract entry.
+     * Every one returned is checked, so an ambiguous entry yields none:
+     * checking against a guess would report the wrong interface's methods
+     * as missing (the ambiguity itself is reported by the annotator).
+     */
+    private @NotNull List<FullyQualifiedName> chooseContract(
+            @NotNull String text,
+            @Nullable ModuleName fallbackModule,
+            @NotNull C3PsiElement declaration,
+            @NotNull Project project)
+    {
+        ContractResolution resolution = resolveContract(text, fallbackModule, declaration, project);
+        if (resolution.resolved() != null) return List.of(resolution.resolved());
+        if (resolution.isAmbiguous()) return List.of();
+        // Nothing resolves (e.g. an unindexed stdlib): keep the old
+        // behaviour of listing the textual candidates of the own module and
+        // the direct imports, which the type checker's interface
+        // conversions match against.
+        // A module-less name is a wildcard to the lookups that follow, so
+        // it is left out: it would match an unimported module's interface.
+        return contractCandidates(text, fallbackModule, ModuleName.getImportList(declaration)).stream()
+            .filter(candidate -> candidate.getModule() != null)
+            .toList();
     }
 
     /**
@@ -223,6 +353,59 @@ public final class InterfaceService
         {
             FullyQualifiedName candidate = new FullyQualifiedName(imported, pinned.getName());
             if (!candidates.contains(candidate)) candidates.add(candidate);
+        }
+        return candidates;
+    }
+
+    /**
+     * {@link #contractCandidates} plus, for a bare name, interfaces of that
+     * name in every module the context's imports cover: imports are
+     * recursive, so {@code import zz;} reaches {@code zz::sub::Iface}, while
+     * {@code import zz @norecurse;} does not. The pure candidates come first,
+     * so the own module and directly imported modules keep precedence.
+     * Uses the index: not for callers that may run while indexing.
+     */
+    @NotNull
+    public List<FullyQualifiedName> visibleContractCandidates(
+            @NotNull String text,
+            @Nullable ModuleName contextModule,
+            @NotNull C3PsiElement context,
+            @NotNull Project project)
+    {
+        List<FullyQualifiedName> candidates =
+            new ArrayList<>(contractCandidates(text, contextModule, ModuleName.getImportList(context)));
+        if (candidates.isEmpty() || stripSuffixes(text).contains("::")) return candidates;
+        if (DumbService.isDumb(project)) return candidates;
+        org.c3lang.intellij.psi.C3ModuleDefinition definition =
+            PsiTreeUtil.getParentOfType(context, org.c3lang.intellij.psi.C3ModuleDefinition.class, false);
+        if (definition == null) return candidates;
+
+        String name = candidates.get(0).getName();
+        try
+        {
+            for (String key : StubIndex.getInstance().getAllKeys(TypeIndex.KEY, project))
+            {
+                if (!key.equals(name) && !key.endsWith("::" + name)) continue;
+                for (C3PsiElement element : StubIndex.getElements(
+                        TypeIndex.KEY,
+                        key,
+                        project,
+                        C3ProjectService.getInstance(project).getSearchScope(),
+                        C3PsiElement.class))
+                {
+                    if (!(element instanceof C3TypeName typeName)
+                        || !(typeName.getParent() instanceof C3InterfaceDefinition)
+                        || !name.equals(typeName.getText().strip())) continue;
+                    ModuleName module = ModuleName.from(typeName);
+                    if (module == null || definition.getImportedModuleCovering(module) == null) continue;
+                    FullyQualifiedName candidate = new FullyQualifiedName(module, name);
+                    if (!candidates.contains(candidate)) candidates.add(candidate);
+                }
+            }
+        }
+        catch (Exception ignored)
+        {
+            // Stale index entries: keep the candidates found so far.
         }
         return candidates;
     }
