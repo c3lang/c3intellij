@@ -64,7 +64,7 @@ public class C3LanguageCodeStyleSettingsProvider extends LanguageCodeStyleSettin
 			    };
 			    int doubled = apply(fn int(int value) => value * 2, p.x);
 			    $if $is_stream:
-			        return readline_impl{$typeof(stream)}(allocator, stream, limit);
+			        return readline_impl{$Typeof(stream)}(allocator, stream, limit);
 			    $endif
 			}
 			""";

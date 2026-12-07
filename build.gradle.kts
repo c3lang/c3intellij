@@ -26,7 +26,10 @@ abstract class FetchC3StdTask : DefaultTask() {
         outputDir.deleteRecursively()
         outputDir.mkdirs()
 
-        val prefix = "c3c-master/lib/std/"
+        // Keep the compiler's layout: the output directory must *contain*
+        // `std/` (like `<c3c>/lib` does) so the plugin's stdlib path
+        // convention (`<root>/std/...`) works for module lookups.
+        val prefix = "c3c-master/lib/"
         val outputPath = outputDir.canonicalFile.toPath()
         ZipInputStream(archive.inputStream().buffered()).use { zip ->
             while (true) {

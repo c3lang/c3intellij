@@ -73,7 +73,7 @@ public class DocumentationUtilsTest
     {
         String docs = """
             @require @kindof(array_ptr) == POINTER
-            @require @typeis(arr1[0], $typeof(arr2[0])) : "Arrays must have the same type"
+            @require @typeis(arr1[0], $Typeof(arr2[0])) : "Arrays must have the same type"
             @ensure result.len == arr1.len + arr2.len
             """;
 
@@ -83,7 +83,7 @@ public class DocumentationUtilsTest
         assertEquals(2, requires.size());
         assertEquals("@kindof(array_ptr) == POINTER", requires.get(0).expression());
         assertEquals("", requires.get(0).description());
-        assertEquals("@typeis(arr1[0], $typeof(arr2[0]))", requires.get(1).expression());
+        assertEquals("@typeis(arr1[0], $Typeof(arr2[0]))", requires.get(1).expression());
         assertEquals("Arrays must have the same type", requires.get(1).description());
         assertEquals(1, ensures.size());
         assertEquals("result.len == arr1.len + arr2.len", ensures.get(0).expression());

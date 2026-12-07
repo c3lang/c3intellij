@@ -10,7 +10,7 @@ import com.intellij.psi.util.PsiTreeUtil;
 import static org.c3lang.intellij.psi.C3Types.*;
 import org.c3lang.intellij.psi.*;
 
-public class C3PathAtIdentImpl extends C3PsiElementImpl implements C3PathAtIdent {
+public class C3PathAtIdentImpl extends C3PathAtIdentMixinImpl implements C3PathAtIdent {
 
   public C3PathAtIdentImpl(@NotNull ASTNode node) {
     super(node);

@@ -124,7 +124,7 @@ public class C3FormattingTest extends BasePlatformTestCase
                 BUSY;
                 const Point ORIGIN={.x=0,.y=0};
                 macro Point moved(Point p,int dx,int dy){return {.x=p.x+dx,.y=p.y+dy};}
-                fn void main(){Point p={.x=1,.y=2};Callback cb=fn int(int value){return value*2;};int doubled=apply(fn int(int value)=>value*2,p.x);$if $is_stream:return readline_impl{$typeof(stream)}(allocator,stream,limit);$endif $foreach $member:MEMBERS:io::printfn($member.name);$endforeach}
+                fn void main(){Point p={.x=1,.y=2};Callback cb=fn int(int value){return value*2;};int doubled=apply(fn int(int value)=>value*2,p.x);$if $is_stream:return readline_impl{$Typeof(stream)}(allocator,stream,limit);$endif $foreach $member:MEMBERS:io::printfn($member.name);$endforeach}
                 """);
         assertNoPsiErrors();
 
@@ -171,7 +171,7 @@ public class C3FormattingTest extends BasePlatformTestCase
                 \t};
                 \tint doubled = apply(fn int(int value) => value * 2, p.x);
                 \t$if $is_stream:
-                \t\treturn readline_impl{$typeof(stream)}(allocator, stream, limit);
+                \t\treturn readline_impl{$Typeof(stream)}(allocator, stream, limit);
                 \t$endif
                 \t$foreach $member : MEMBERS:
                 \t\tio::printfn($member.name);

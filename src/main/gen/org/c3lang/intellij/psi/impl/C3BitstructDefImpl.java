@@ -10,7 +10,7 @@ import com.intellij.psi.util.PsiTreeUtil;
 import static org.c3lang.intellij.psi.C3Types.*;
 import org.c3lang.intellij.psi.*;
 
-public class C3BitstructDefImpl extends C3PsiElementImpl implements C3BitstructDef {
+public class C3BitstructDefImpl extends C3BitstructDefMixinImpl implements C3BitstructDef {
 
   public C3BitstructDefImpl(@NotNull ASTNode node) {
     super(node);

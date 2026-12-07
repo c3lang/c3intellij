@@ -127,11 +127,11 @@ public class C3Visitor extends PsiElementVisitor {
   }
 
   public void visitBitstructDef(@NotNull C3BitstructDef o) {
-    visitPsiElement(o);
+    visitBitstructDefMixin(o);
   }
 
   public void visitBitstructSimpleDef(@NotNull C3BitstructSimpleDef o) {
-    visitPsiElement(o);
+    visitBitstructSimpleDefMixin(o);
   }
 
   public void visitBreakStmt(@NotNull C3BreakStmt o) {
@@ -172,7 +172,7 @@ public class C3Visitor extends PsiElementVisitor {
   }
 
   public void visitCatchUnwrap(@NotNull C3CatchUnwrap o) {
-    visitPsiElement(o);
+    visitCatchUnwrapMixin(o);
   }
 
   public void visitCatchUnwrapList(@NotNull C3CatchUnwrapList o) {
@@ -384,7 +384,7 @@ public class C3Visitor extends PsiElementVisitor {
   }
 
   public void visitForeachVar(@NotNull C3ForeachVar o) {
-    visitPsiElement(o);
+    visitForeachVarMixin(o);
   }
 
   public void visitForeachVars(@NotNull C3ForeachVars o) {
@@ -677,7 +677,7 @@ public class C3Visitor extends PsiElementVisitor {
   }
 
   public void visitTryUnwrap(@NotNull C3TryUnwrap o) {
-    visitPsiElement(o);
+    visitTryUnwrapMixin(o);
   }
 
   public void visitTryUnwrapChain(@NotNull C3TryUnwrapChain o) {
@@ -752,6 +752,18 @@ public class C3Visitor extends PsiElementVisitor {
     visitPsiElement(o);
   }
 
+  public void visitBitstructDefMixin(@NotNull C3BitstructDefMixin o) {
+    visitPsiElement(o);
+  }
+
+  public void visitBitstructSimpleDefMixin(@NotNull C3BitstructSimpleDefMixin o) {
+    visitPsiElement(o);
+  }
+
+  public void visitCatchUnwrapMixin(@NotNull C3CatchUnwrapMixin o) {
+    visitPsiElement(o);
+  }
+
   public void visitConstDeclarationStmtMixin(@NotNull C3ConstDeclarationStmtMixin o) {
     visitPsiElement(o);
   }
@@ -765,6 +777,10 @@ public class C3Visitor extends PsiElementVisitor {
   }
 
   public void visitFaultDefinitionMixin(@NotNull C3FaultDefinitionMixin o) {
+    visitPsiElement(o);
+  }
+
+  public void visitForeachVarMixin(@NotNull C3ForeachVarMixin o) {
     visitPsiElement(o);
   }
 
@@ -829,6 +845,10 @@ public class C3Visitor extends PsiElementVisitor {
   }
 
   public void visitStructMemberDeclarationMixin(@NotNull C3StructMemberDeclarationMixin o) {
+    visitPsiElement(o);
+  }
+
+  public void visitTryUnwrapMixin(@NotNull C3TryUnwrapMixin o) {
     visitPsiElement(o);
   }
 

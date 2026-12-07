@@ -7,6 +7,9 @@ import com.intellij.psi.PsiElement;
 
 public interface C3InterfaceImpl extends C3PsiElement {
 
+  @Nullable
+  C3Path getPath();
+
   @NotNull
   List<C3Type> getTypeList();
 

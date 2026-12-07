@@ -10,6 +10,7 @@ import com.intellij.psi.PsiElementVisitor;
 import com.intellij.psi.util.PsiTreeUtil;
 import org.c3lang.intellij.completion.ImportCompletionContributor;
 import org.c3lang.intellij.index.NameIndexService;
+import org.c3lang.intellij.psi.C3BaseType;
 import org.c3lang.intellij.psi.C3File;
 import org.c3lang.intellij.psi.C3FullyQualifiedNamePsiElement;
 import org.c3lang.intellij.psi.C3ModuleDefinition;
@@ -60,14 +61,16 @@ public class ImportModuleInspection extends LocalInspectionTool
             private void registerPathProblem(@NotNull C3Path psi)
             {
                 PsiElement problemElement = psi.getParent();
-                Collection<C3FullyQualifiedNamePsiElement> callables =
-                    NameIndexService.INSTANCE.findByNameEndsWith(problemElement.getText(), psi.getProject());
-                List<C3FullyQualifiedNamePsiElement> callableList = new ArrayList<>(callables);
-                C3FullyQualifiedNamePsiElement element = callableList.size() == 1 ? callableList.get(0) : null;
+                C3BaseType baseType = PsiTreeUtil.getParentOfType(psi, C3BaseType.class, false);
+                Collection<C3FullyQualifiedNamePsiElement> candidates = baseType != null && baseType.getPath() == psi
+                    ? NameIndexService.INSTANCE.findType(baseType, psi.getProject())
+                    : NameIndexService.INSTANCE.findByNameEndsWith(problemElement.getText(), psi.getProject());
+                List<C3FullyQualifiedNamePsiElement> candidateList = new ArrayList<>(candidates);
+                C3FullyQualifiedNamePsiElement element = candidateList.size() == 1 ? candidateList.get(0) : null;
 
                 if (element == null)
                 {
-                    String details = String.join(", ", callableList.stream()
+                    String details = String.join(", ", candidateList.stream()
                         .map(callable -> callable.getFqName().getFullName())
                         .toList());
                     LOG.debug("Ignoring QuickFix, callables found: " + details);

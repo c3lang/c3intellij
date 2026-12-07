@@ -27,6 +27,12 @@ public class C3InterfaceImplImpl extends C3PsiElementImpl implements C3Interface
   }
 
   @Override
+  @Nullable
+  public C3Path getPath() {
+    return findChildByClass(C3Path.class);
+  }
+
+  @Override
   @NotNull
   public List<C3Type> getTypeList() {
     return PsiTreeUtil.getChildrenOfTypeAsList(this, C3Type.class);

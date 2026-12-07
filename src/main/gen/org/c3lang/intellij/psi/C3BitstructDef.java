@@ -5,7 +5,7 @@ import java.util.List;
 import org.jetbrains.annotations.*;
 import com.intellij.psi.PsiElement;
 
-public interface C3BitstructDef extends C3PsiElement {
+public interface C3BitstructDef extends C3BitstructDefMixin {
 
   @NotNull
   C3BaseType getBaseType();
