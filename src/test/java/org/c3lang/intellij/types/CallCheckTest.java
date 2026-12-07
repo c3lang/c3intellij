@@ -607,6 +607,23 @@ public class CallCheckTest extends BasePlatformTestCase
         assertTrue("Unexpected call errors, got: " + highlights, callErrors(highlights).isEmpty());
     }
 
+    public void testIndexedVaargIsCheckedAsPositionalArgument()
+    {
+        myFixture.configureByText("main.c3", """
+            module test;
+            fn void needs_two(String first, bool second)
+            {
+            }
+            macro void caller(... args)
+            {
+                needs_two($vaarg[0], true);
+            }
+            """);
+
+        List<HighlightInfo> highlights = myFixture.doHighlighting();
+        assertTrue("Unexpected call errors, got: " + highlights, callErrors(highlights).isEmpty());
+    }
+
     public void testUndeclaredParamTypeSkipsTypeCheck()
     {
         myFixture.configureByText("main.c3", """

@@ -12,6 +12,7 @@ import org.c3lang.intellij.psi.C3FullyQualifiedNamePsiElement;
 import org.c3lang.intellij.psi.C3FuncDef;
 import org.c3lang.intellij.psi.C3MacroDefinition;
 import org.c3lang.intellij.psi.C3StructDeclaration;
+import org.c3lang.intellij.psi.C3TypeName;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -30,8 +31,14 @@ public final class StubPrivacy
 	{
 		if (element instanceof StubBasedPsiElement<?> stubbed)
 		{
-			Boolean flag = flagFromStub(stubbed.getStub());
+			Object stub = stubbed.getStub();
+			Boolean flag = flagFromStub(stub);
 			if (flag != null) return flag;
+			if (stub instanceof C3TypeNameStub typeNameStub
+				&& typeNameStub.getParentStub() instanceof C3StructDeclarationStub structStub)
+			{
+				return structStub.isPrivate();
+			}
 		}
 		return hasPrivateAttribute(attributesOf(element));
 	}
@@ -57,6 +64,11 @@ public final class StubPrivacy
 			if (element instanceof C3MacroDefinition macroDefinition) return macroDefinition.getAttributes();
 			if (element instanceof C3ConstDeclarationStmt constDeclaration) return constDeclaration.getAttributes();
 			if (element instanceof C3StructDeclaration structDeclaration) return structDeclaration.getAttributes();
+			if (element instanceof C3TypeName typeName
+				&& typeName.getParent() instanceof C3StructDeclaration structDeclaration)
+			{
+				return structDeclaration.getAttributes();
+			}
 			if (element instanceof C3FaultDefinition faultDefinition) return faultDefinition.getAttributes();
 			if (element instanceof C3EnumConstant enumConstant) return enumConstant.getAttributes();
 			if (element instanceof C3ConstdefConstant constdefConstant) return constdefConstant.getAttributes();

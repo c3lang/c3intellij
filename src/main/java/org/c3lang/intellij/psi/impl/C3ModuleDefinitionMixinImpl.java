@@ -61,7 +61,8 @@ public abstract class C3ModuleDefinitionMixinImpl extends C3PsiElementImpl imple
 		// Upstream `isVisible` has no sibling-module rule: keep ours on top
 		// (verified against c3c and the language docs: same-parent modules
 		// see each other without imports).
-		return isInModuleFamily(callable.getModuleName());
+		return !org.c3lang.intellij.stubs.StubPrivacy.isPrivate(callable)
+			&& isInModuleFamily(callable.getModuleName());
 	}
 
 	@Override
@@ -155,6 +156,7 @@ public abstract class C3ModuleDefinitionMixinImpl extends C3PsiElementImpl imple
 				return Collections.singletonList(tn.getFqName());
 			}
 		}
+		if (type.getBaseType().getPath() != null) return Collections.emptyList();
 
 		String typeName = type.getBaseType().getNameIdent();
 		if (typeName == null)

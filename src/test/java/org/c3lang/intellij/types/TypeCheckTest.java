@@ -70,6 +70,70 @@ public class TypeCheckTest extends BasePlatformTestCase
             """);
     }
 
+    public void testHexadecimalIntegerWithEIsNotFloat()
+    {
+        assertNoTypeErrors("""
+            module test;
+            fn void foo()
+            {
+                uint value = 0xE0;
+            }
+            """);
+    }
+
+    public void testFloatArithmeticWithIntegerOperandStaysFloat()
+    {
+        assertNoTypeErrors("""
+            module test;
+            fn void foo()
+            {
+                float p = 1.0f;
+                float s = p / 4;
+            }
+            """);
+    }
+
+    public void testFloat128ArithmeticKeepsWidestOperandPrecision()
+    {
+        List<HighlightInfo> errors = errorsWithText(check("""
+            module test;
+            fn void foo(float128 wide)
+            {
+                double narrowed = wide + 1;
+                float128 preserved = wide + 1;
+            }
+            """), "Cannot assign 'float128' to 'double'.");
+        assertEquals("Expected one narrowing error, got: " + errors, 1, errors.size());
+    }
+
+    public void testMixed16BitFloatArithmeticPromotesToCommonType()
+    {
+        List<HighlightInfo> errors = errorsWithText(check("""
+            module test;
+            fn void foo(float16 narrow, bfloat16 brain)
+            {
+                float common = narrow + brain;
+                int invalid = narrow + brain;
+            }
+            """), "Cannot assign 'float' to 'int'.");
+        assertEquals("Expected one error for the floating result assigned to int, got: " + errors,
+            1, errors.size());
+    }
+
+    public void testNarrowFloatArithmeticPromotesToFloat()
+    {
+        List<HighlightInfo> errors = errorsWithText(check("""
+            module test;
+            fn void foo(float16 narrow, int count)
+            {
+                float same = narrow + narrow;
+                float mixed = narrow + count;
+                float16 invalid = narrow + narrow;
+            }
+            """), "Cannot assign 'float' to 'float16'.");
+        assertEquals("Expected one narrowing error, got: " + errors, 1, errors.size());
+    }
+
     public void testStringLiteralIntoStringOk()
     {
         assertNoTypeErrors("""

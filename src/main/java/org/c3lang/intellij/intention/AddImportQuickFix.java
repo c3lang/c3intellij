@@ -92,11 +92,21 @@ public class AddImportQuickFix extends LocalQuickFixAndIntentionActionOnPsiEleme
             ImportAction importAction = addImportAsText(importIntention, moduleSection);
             if (importAction != null)
             {
-                path.shorten();
+                if (!hasAmbiguousShortQualifier(moduleSection, importAction.getModuleName())) path.shorten();
                 importAction.write(document);
                 PsiDocumentManager.getInstance(project).commitDocument(document);
             }
         });
+    }
+
+    private static boolean hasAmbiguousShortQualifier(
+            @NotNull C3ModuleDefinition moduleSection,
+            @NotNull ModuleName moduleName)
+    {
+        ModuleName currentModule = moduleSection.getModuleName();
+        return moduleSection.getImports().stream().anyMatch(imported -> !imported.equals(moduleName))
+            || currentModule != null && !currentModule.equals(moduleName)
+                && currentModule.getSuffix().equals(moduleName.getSuffix());
     }
 
     public static @Nullable ModuleName addImport(

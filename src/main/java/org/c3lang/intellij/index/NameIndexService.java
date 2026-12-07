@@ -10,6 +10,7 @@ import org.c3lang.intellij.psi.C3FuncDef;
 import org.c3lang.intellij.psi.C3FullyQualifiedNamePsiElement;
 import org.c3lang.intellij.psi.C3Path;
 import org.c3lang.intellij.psi.C3PsiElement;
+import org.c3lang.intellij.psi.ModuleName;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -118,13 +119,16 @@ public final class NameIndexService
         if (nameIdent == null) return Collections.emptyList();
 
         C3Path path = type.getPath();
-        String target = path != null ? path.getText() + nameIdent : nameIdent;
+        String target = path != null
+            ? new ModuleName(path.getText()).getValue() + nameIdent
+            : nameIdent;
 
         List<C3FullyQualifiedNamePsiElement> result = new ArrayList<>();
         if (DumbService.isDumb(project)) return result;
         for (String key : StubIndex.getInstance().getAllKeys(NameIndex.KEY, project))
         {
-            if (key.equals(target) || key.endsWith("::" + target))
+            String normalizedKey = new ModuleName(key).getValue();
+            if (normalizedKey.equals(target) || normalizedKey.endsWith("::" + target))
             {
                 for (C3PsiElement element : getElementsByName(key, project))
                 {

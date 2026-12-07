@@ -109,48 +109,52 @@ public final class C3CompilerDetector
 
     public static @NotNull String findCompilerExecutable(@Nullable String preferredPath)
     {
+        return findCompilerExecutable(preferredPath, System.getenv("PATH"));
+    }
+
+    static @NotNull String findCompilerExecutable(@Nullable String preferredPath, @Nullable String pathEnv)
+    {
         if (preferredPath != null && !preferredPath.isBlank())
         {
-            try
+            boolean explicitPath = preferredPath.contains("/") || preferredPath.contains("\\");
+            if (explicitPath)
             {
-                Path path = Paths.get(preferredPath);
-                if (Files.isRegularFile(path))
-                {
-                    return path.toAbsolutePath().toString();
-                }
-                if (SystemInfo.isWindows && !preferredPath.toLowerCase().endsWith(".exe"))
-                {
-                    Path exePath = Paths.get(preferredPath + ".exe");
-                    if (Files.isRegularFile(exePath))
-                    {
-                        return exePath.toAbsolutePath().toString();
-                    }
-                }
-            }
-            catch (Exception ignored)
-            {
-            }
-        }
-
-        // Check PATH
-        String pathEnv = System.getenv("PATH");
-        if (pathEnv != null)
-        {
-            for (String dir : pathEnv.split(File.pathSeparator))
-            {
-                if (dir.isBlank()) continue;
                 try
                 {
-                    File exe = new File(dir.trim(), SystemInfo.isWindows ? "c3c.exe" : "c3c");
-                    if (exe.isFile())
+                    Path path = Paths.get(preferredPath);
+                    if (Files.isRegularFile(path))
                     {
-                        return exe.getAbsolutePath();
+                        return path.toAbsolutePath().toString();
+                    }
+                    if (SystemInfo.isWindows && !preferredPath.toLowerCase().endsWith(".exe"))
+                    {
+                        Path exePath = Paths.get(preferredPath + ".exe");
+                        if (Files.isRegularFile(exePath))
+                        {
+                            return exePath.toAbsolutePath().toString();
+                        }
                     }
                 }
                 catch (Exception ignored)
                 {
                 }
+
+                return preferredPath;
             }
+
+            String fromPath = findOnPath(preferredPath, pathEnv);
+            if (fromPath != null) return fromPath;
+            if (!preferredPath.equalsIgnoreCase("c3c") && !preferredPath.equalsIgnoreCase("c3c.exe"))
+            {
+                return preferredPath;
+            }
+        }
+
+        // Check PATH
+        String fromPath = findOnPath("c3c", pathEnv);
+        if (fromPath != null)
+        {
+            return fromPath;
         }
 
         // Check well-known installation paths
@@ -188,7 +192,8 @@ public final class C3CompilerDetector
         {
             try
             {
-                if (Files.isRegularFile(Paths.get(candidate)))
+                Path path = Paths.get(candidate);
+                if (Files.isRegularFile(path) && (SystemInfo.isWindows || Files.isExecutable(path)))
                 {
                     return candidate;
                 }
@@ -219,6 +224,32 @@ public final class C3CompilerDetector
             if (!trimmed.isEmpty()) return trimmed;
         }
         return "";
+    }
+
+    static @Nullable String findOnPath(@NotNull String executableName, @Nullable String pathEnv)
+    {
+        if (pathEnv == null) return null;
+        String fileName = executableName;
+        if (SystemInfo.isWindows && !fileName.toLowerCase().endsWith(".exe"))
+        {
+            fileName += ".exe";
+        }
+        for (String dir : pathEnv.split(File.pathSeparator))
+        {
+            if (dir.isBlank()) continue;
+            try
+            {
+                File exe = new File(dir.trim(), fileName);
+                if (exe.isFile() && (SystemInfo.isWindows || Files.isExecutable(exe.toPath())))
+                {
+                    return exe.getAbsolutePath();
+                }
+            }
+            catch (Exception ignored)
+            {
+            }
+        }
+        return null;
     }
 
     private static @NotNull String readText(@NotNull InputStream inputStream) throws IOException

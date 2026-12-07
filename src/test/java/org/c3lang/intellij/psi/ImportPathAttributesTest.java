@@ -63,6 +63,38 @@ public class ImportPathAttributesTest extends BasePlatformTestCase
 		assertEmpty(resolved);
 	}
 
+	public void testOrdinaryImportDoesNotAllowQualifiedPrivateStruct()
+	{
+		List<PsiElement> resolved = resolveType("""
+			module lib;
+			struct Secret @private { int value; }
+
+			module app;
+			import lib;
+
+			lib::Sec<caret>ret value;
+			""");
+
+		assertEmpty(describe(resolved), resolved);
+	}
+
+	public void testPublicImportAllowsQualifiedPrivateStruct()
+	{
+		List<PsiElement> resolved = resolveType("""
+			module lib;
+			struct Secret @private { int value; }
+
+			module app;
+			import lib @public;
+
+			lib::Sec<caret>ret value;
+			""");
+
+		assertEquals(describe(resolved), 1, resolved.size());
+		assertInstanceOf(resolved.get(0), C3TypeName.class);
+		assertEquals("lib::Secret", ((C3TypeName) resolved.get(0)).getFqName().getFullName());
+	}
+
 	public void testOnlyPublicIsValidImportAttribute()
 	{
 		myFixture.configureByText("main.c3", """
@@ -76,6 +108,18 @@ public class ImportPathAttributesTest extends BasePlatformTestCase
 	}
 
 	private List<PsiElement> resolveConst(String code)
+	{
+		myFixture.configureByText("main.c3", code);
+		PsiReference reference = myFixture.getReferenceAtCaretPositionWithAssertion();
+		assertTrue(reference instanceof PsiPolyVariantReference);
+
+		return java.util.Arrays.stream(((PsiPolyVariantReference) reference).multiResolve(false))
+			.map(ResolveResult::getElement)
+			.filter(java.util.Objects::nonNull)
+			.toList();
+	}
+
+	private List<PsiElement> resolveType(String code)
 	{
 		myFixture.configureByText("main.c3", code);
 		PsiReference reference = myFixture.getReferenceAtCaretPositionWithAssertion();

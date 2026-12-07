@@ -89,11 +89,22 @@ public abstract class C3BaseTypeMixinImpl extends C3PsiNamedElementImpl implemen
 			List<C3PsiElement> result = new ArrayList<>();
 			String nameIdent = myElement.getNameIdent();
 			if (importProvider == null || nameIdent == null) return result;
+			C3Path qualifiedPath = myElement.getPath();
+			String pathText = qualifiedPath != null
+				? qualifiedPath.getText().replaceAll("\\s*::\\s*", "::").trim()
+				: null;
+			if (pathText != null && pathText.endsWith("::"))
+			{
+				pathText = pathText.substring(0, pathText.length() - 2);
+			}
 
 			for (C3FullyQualifiedNamePsiElement el :
 				NameIndexService.INSTANCE.findType(myElement, myElement.getProject()))
 			{
-				boolean matches = myElement.getPath() != null || importProvider.containsImportOrSameModule(el);
+				boolean visible = importProvider.containsImportOrSameModule(el);
+				boolean matches = pathText != null
+					? matchesQualifiedModule(pathText, el.getModuleName()) && visible
+					: visible;
 				if (el instanceof C3TypeName && matches && !result.contains(el))
 				{
 					if (importProvider.isSameModule(el.getModuleName()))
@@ -112,11 +123,23 @@ public abstract class C3BaseTypeMixinImpl extends C3PsiNamedElementImpl implemen
 				// Module-file fallback for unindexed types: reads the module file
 				// found by path instead of forcing a full PSI walk over it.
 				List<String> modulesToSearch = new ArrayList<>();
-				for (ModuleName mn : importProvider.getImports())
+				if (pathText != null)
 				{
-					modulesToSearch.add(mn.getValue());
+					modulesToSearch.add(pathText);
+					for (ModuleName mn : importProvider.getImports())
+					{
+						if (matchesQualifiedModule(pathText, mn)) modulesToSearch.add(mn.getValue());
+					}
 				}
-				if (!modulesToSearch.contains("std::core"))
+				else
+				{
+					for (ModuleName mn : importProvider.getImports())
+					{
+						modulesToSearch.add(mn.getValue());
+					}
+				}
+				if (!modulesToSearch.contains("std::core")
+					&& (pathText == null || matchesQualifiedModule(pathText, new ModuleName("std::core"))))
 				{
 					modulesToSearch.add("std::core");
 				}
@@ -134,7 +157,10 @@ public abstract class C3BaseTypeMixinImpl extends C3PsiNamedElementImpl implemen
 						{
 							continue;
 						}
-						if (nameIdent.equals(typeName.getNameIdent()) && !result.contains(typeName))
+						if (nameIdent.equals(typeName.getNameIdent())
+							&& (pathText == null || matchesQualifiedModule(pathText, typeName.getModuleName()))
+							&& importProvider.containsImportOrSameModule(typeName)
+							&& !result.contains(typeName))
 						{
 							result.add(typeName);
 						}
@@ -143,7 +169,7 @@ public abstract class C3BaseTypeMixinImpl extends C3PsiNamedElementImpl implemen
 				}
 			}
 
-			if (result.isEmpty())
+			if (result.isEmpty() && pathText == null)
 			{
 				C3ModuleSection moduleSection = com.intellij.psi.util.PsiTreeUtil.getParentOfType(myElement, C3ModuleSection.class);
 				if (moduleSection != null && moduleSection.getModule().getGenericDecl() != null)
@@ -163,6 +189,13 @@ public abstract class C3BaseTypeMixinImpl extends C3PsiNamedElementImpl implemen
 			}
 
 			return result;
+		}
+
+		private static boolean matchesQualifiedModule(@NotNull String path, @Nullable ModuleName moduleName)
+		{
+			if (moduleName == null) return false;
+			String module = moduleName.getValue();
+			return module.equals(path) || module.endsWith("::" + path);
 		}
 
 		@Override

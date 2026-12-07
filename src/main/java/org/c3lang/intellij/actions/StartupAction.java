@@ -10,8 +10,6 @@ import org.c3lang.intellij.C3StdLibRootsProvider;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.List;
-
 public class StartupAction implements ProjectActivity
 {
     @Nullable
@@ -30,10 +28,13 @@ public class StartupAction implements ProjectActivity
                 if (result.hasAnyValue())
                 {
                     C3SettingsState.CompilerProfile profile = settings.getDefaultCompilerProfile();
-                    profile.version = result.versionOr(profile.version);
-                    profile.stdlibPath = C3StdLibRootsProvider.normalizePath(result.stdlibPathOr(profile.stdlibPath));
-                    if (profile.stdlibPath == null) profile.stdlibPath = "";
-                    settings.setCompilerProfiles(List.of(profile));
+                    String stdlibPath = C3StdLibRootsProvider.normalizePath(result.stdlibPathOr(profile.stdlibPath));
+                    settings.setDefaultCompilerProfile(new C3SettingsState.CompilerProfile(
+                        profile.name,
+                        profile.binaryPath,
+                        result.versionOr(profile.version),
+                        stdlibPath == null ? "" : stdlibPath
+                    ));
                 }
             }
             else
@@ -42,8 +43,12 @@ public class StartupAction implements ProjectActivity
                 String clean = C3StdLibRootsProvider.normalizePath(profile.stdlibPath);
                 if (clean != null && !clean.equals(profile.stdlibPath))
                 {
-                    profile.stdlibPath = clean;
-                    settings.setCompilerProfiles(List.of(profile));
+                    settings.setDefaultCompilerProfile(new C3SettingsState.CompilerProfile(
+                        profile.name,
+                        profile.binaryPath,
+                        profile.version,
+                        clean
+                    ));
                 }
             }
         }

@@ -86,6 +86,20 @@ public class C3SettingsState implements PersistentStateComponent<C3SettingsState
         setCompilerProfiles(profiles);
     }
 
+    public void setDefaultCompilerProfile(@NotNull CompilerProfile profile)
+    {
+        ArrayList<CompilerProfile> profiles = new ArrayList<>(getCompilerProfiles());
+        if (profiles.isEmpty())
+        {
+            profiles.add(profile);
+        }
+        else
+        {
+            profiles.set(0, profile);
+        }
+        setCompilerProfiles(profiles);
+    }
+
     public boolean hasCompilerProfiles()
     {
         return !getCompilerProfiles().isEmpty();

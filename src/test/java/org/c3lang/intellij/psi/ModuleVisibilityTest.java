@@ -76,4 +76,95 @@ public class ModuleVisibilityTest extends BasePlatformTestCase
 		List<HighlightInfo> errors = myFixture.doHighlighting(HighlightSeverity.ERROR);
 		assertEmpty(errors);
 	}
+
+	public void testSiblingModuleCannotResolvePrivateFunction()
+	{
+		myFixture.configureByText("main.c3", """
+			module gfx::a;
+			fn void hidden() @private {}
+
+			module gfx::b;
+			fn void test()
+			{
+				a::hid<caret>den();
+			}
+			""");
+
+		PsiReference reference = myFixture.getReferenceAtCaretPositionWithAssertion();
+		assertTrue(reference instanceof PsiPolyVariantReference);
+		assertEquals(0, ((PsiPolyVariantReference) reference).multiResolve(false).length);
+	}
+
+	public void testQualifiedGenericTypeCanSuggestAndApplyImport()
+	{
+		myFixture.addFileToProject("other.c3", """
+			module other <Type>;
+			struct Foo { Type value; }
+			""");
+		myFixture.configureByText("main.c3", """
+			module main;
+			fn void run()
+			{
+				other::<caret>Foo(<int>) value;
+			}
+			""");
+		myFixture.enableInspections(new LocalInspectionTool[]{new ImportModuleInspection()});
+
+		myFixture.doHighlighting(HighlightSeverity.ERROR);
+		myFixture.launchAction(myFixture.findSingleIntention("Add import other"));
+
+		String result = myFixture.getEditor().getDocument().getText();
+		assertTrue("The quick-fix should add the module import: " + result, result.contains("import other;"));
+		assertTrue("The quick-fix should shorten the qualified generic type: " + result,
+			result.contains("Foo(<int>) value;"));
+	}
+
+	public void testQualifiedGenericTypeDoesNotSuggestAnUnrelatedImport()
+	{
+		myFixture.addFileToProject("other.c3", """
+			module other <Type>;
+			struct Foo { Type value; }
+			""");
+		myFixture.configureByText("main.c3", """
+			module main;
+			fn void run()
+			{
+				missing::Foo(<int>) value;
+			}
+			""");
+		myFixture.enableInspections(new LocalInspectionTool[]{new ImportModuleInspection()});
+
+		List<HighlightInfo> errors = myFixture.doHighlighting(HighlightSeverity.ERROR);
+		assertFalse("An unrelated type must not produce an import suggestion: " + errors,
+			errors.stream().anyMatch(error -> error.getDescription() != null
+				&& error.getDescription().contains("Import other")));
+	}
+
+	public void testGenericImportFixPreservesQualifierWhenSuffixIsAmbiguous()
+	{
+		myFixture.addFileToProject("first.c3", """
+			module first::sub <Type>;
+			struct Foo { Type value; }
+			""");
+		myFixture.addFileToProject("second.c3", """
+			module second::sub <Type>;
+			struct Foo { Type value; }
+			""");
+		myFixture.configureByText("main.c3", """
+			module main;
+			import first::sub;
+			fn void run()
+			{
+				second::sub::<caret>Foo(<int>) value;
+			}
+			""");
+		myFixture.enableInspections(new LocalInspectionTool[]{new ImportModuleInspection()});
+
+		myFixture.doHighlighting(HighlightSeverity.ERROR);
+		myFixture.launchAction(myFixture.findSingleIntention("Add import second::sub"));
+
+		String result = myFixture.getEditor().getDocument().getText();
+		assertTrue("The quick-fix should keep the reference fully qualified: " + result,
+			result.contains("second::sub::Foo(<int>) value;"));
+	}
 }

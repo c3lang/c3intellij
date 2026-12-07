@@ -17,9 +17,9 @@ public final class ModuleName
 
     public ModuleName(@NotNull String value)
     {
-        this.value = value;
-        int separator = value.lastIndexOf("::");
-        this.suffix = separator >= 0 ? value.substring(separator + 2) : value;
+        this.value = value.replaceAll("\\s*::\\s*", "::").trim();
+        int separator = this.value.lastIndexOf("::");
+        this.suffix = separator >= 0 ? this.value.substring(separator + 2) : this.value;
     }
 
     @NotNull

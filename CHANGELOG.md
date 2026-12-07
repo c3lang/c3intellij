@@ -3,6 +3,8 @@
 # C3IntelliJ Changelog
 
 ## [Unreleased]
+
+## [0.3.0] - 2026-12-07
 - Semantic type checker: alias/typedef chain resolution, vectors, `any`, `typeid`, Optional narrowing, casts, `usz`/`isz`, pointers incl. `void*` arithmetic, arrays/slices, `$typeof`/`$typefrom` and opaque comptime parameters.
 - Call and macro verification: arity, named arguments, typed parameters, trailing `@body` blocks, `@deprecated`/`@nodiscard` warnings and duplicate detection.
 - Attribute validation against a canonical registry (placement, arguments, values) with quick-fixes.

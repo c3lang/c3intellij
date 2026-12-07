@@ -717,7 +717,7 @@ public final class CallChecker
     }
 
     /**
-     * A variadic forward (`...$vaarg`, `$vaarg[...]`): passes the caller's
+     * A variadic forward (`...$vaarg`): passes the caller's
      * variadics into the callee's `...`, not into a positional slot.
      * (`$vasplat`/`$vaexpr` were removed in C3 0.8.)
      */
@@ -726,20 +726,7 @@ public final class CallChecker
         String text = expr.getText();
         if (text == null) return false;
         String clean = text.strip();
-        if (clean.startsWith("$vaarg")) return true;
-        // `$vaarg[i]` parses as an indexed access: check the base.
-        C3Expr base = expr;
-        while (base instanceof C3CallExpr call && call.getCallExprTail() == null) break;
-        if (base instanceof C3CallExpr call)
-        {
-            C3Expr callee = call.getExpr();
-            if (callee != null)
-            {
-                String calleeText = callee.getText();
-                if (calleeText != null && calleeText.strip().startsWith("$vaarg")) return true;
-            }
-        }
-        return clean.endsWith("...") && clean.contains("$");
+        return clean.equals("$vaarg");
     }
 
     // ------------------------------------------------------------------

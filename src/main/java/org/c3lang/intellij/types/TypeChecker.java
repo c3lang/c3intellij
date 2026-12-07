@@ -2370,7 +2370,10 @@ public final class TypeChecker
         String clean = text.replace("_", "");
         if (clean.isEmpty()) return null;
         char first = clean.charAt(0);
-        if (first == '.' || (Character.isDigit(first) && (clean.contains(".") || clean.contains("e") || clean.contains("E") || clean.contains("p") || clean.contains("P"))))
+        boolean hexadecimal = clean.startsWith("0x") || clean.startsWith("0X");
+        boolean hasExponent = clean.contains("p") || clean.contains("P")
+            || (!hexadecimal && (clean.contains("e") || clean.contains("E")));
+        if (first == '.' || (Character.isDigit(first) && (clean.contains(".") || hasExponent)))
         {
             return parseFloatLiteral(clean);
         }
@@ -2714,7 +2717,8 @@ public final class TypeChecker
         {
             Double a = floatOperand(left);
             Double b = floatOperand(right);
-            String name = (left.getName().equals("float") && right.getName().equals("float")) ? "float" : "double";
+            String name = arithmeticFloatName(left, right);
+            if (name == null) return null;
             if (a != null && b != null)
             {
                 Double computed = computeFloat(a, b, op);
@@ -2732,6 +2736,32 @@ public final class TypeChecker
         if (right.isLiteral() && !left.isLiteral()) return InferredType.of(left.getKind(), left.getName());
         if (left.getName().equals(right.getName())) return InferredType.of(left.getKind(), left.getName());
         return null;
+    }
+
+    private static @Nullable String arithmeticFloatName(@NotNull InferredType left, @NotNull InferredType right)
+    {
+        boolean leftFloat = left.getKind() == InferredType.Kind.FLOAT;
+        boolean rightFloat = right.getKind() == InferredType.Kind.FLOAT;
+        if (!leftFloat) return rightFloat ? promoteNarrowFloat(right.getName()) : null;
+        if (!rightFloat) return promoteNarrowFloat(left.getName());
+        if (left.getName().equals(right.getName())) return promoteNarrowFloat(left.getName());
+
+        Integer leftWidth = FLOAT_TYPES.get(shortName(left.getName()));
+        Integer rightWidth = FLOAT_TYPES.get(shortName(right.getName()));
+        if (leftWidth == null || rightWidth == null) return null;
+        if (leftWidth.equals(rightWidth))
+        {
+            Integer floatWidth = FLOAT_TYPES.get("float");
+            return floatWidth != null && leftWidth < floatWidth ? "float" : null;
+        }
+        return leftWidth > rightWidth ? left.getName() : right.getName();
+    }
+
+    private static @NotNull String promoteNarrowFloat(@NotNull String name)
+    {
+        Integer width = FLOAT_TYPES.get(shortName(name));
+        Integer floatWidth = FLOAT_TYPES.get("float");
+        return width != null && floatWidth != null && width < floatWidth ? "float" : name;
     }
 
     private static boolean isNumeric(@NotNull InferredType type)

@@ -1,7 +1,11 @@
 package org.c3lang.intellij.project;
 
+import org.c3lang.intellij.C3SettingsState;
 import org.junit.Test;
 
+import java.util.List;
+
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -60,5 +64,24 @@ public class C3ProjectModelTest
 		assertFalse(C3ProjectModel.isValidSourcePattern("*"));
 		assertFalse(C3ProjectModel.isValidSourcePattern("src*"));
 		assertFalse(C3ProjectModel.isValidSourcePattern("src/**/foo.c3"));
+	}
+
+	@Test
+	public void detectedStdlibUpdatesDefaultProfileWithoutDeletingOthers()
+	{
+		C3SettingsState settings = new C3SettingsState();
+		settings.setCompilerProfiles(List.of(
+			new C3SettingsState.CompilerProfile(C3SettingsState.DEFAULT_COMPILER_NAME, "c3c", "1", ""),
+			new C3SettingsState.CompilerProfile("Custom", "custom-c3c", "2", "")
+		));
+
+		C3ProjectService.updateDefaultProfileStdlibPath(settings, "/opt/c3/lib");
+
+		List<C3SettingsState.CompilerProfile> profiles = settings.getCompilerProfiles();
+		assertEquals(2, profiles.size());
+		assertEquals("/opt/c3/lib", profiles.get(0).stdlibPath);
+		assertEquals("c3c", profiles.get(0).binaryPath);
+		assertEquals("Custom", profiles.get(1).name);
+		assertEquals("custom-c3c", profiles.get(1).binaryPath);
 	}
 }

@@ -7,6 +7,7 @@ import com.intellij.openapi.command.WriteCommandAction;
 import com.intellij.openapi.components.PersistentStateComponent;
 import com.intellij.openapi.components.State;
 import com.intellij.openapi.components.Storage;
+import com.intellij.openapi.util.io.FileUtil;
 import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.psi.search.GlobalSearchScope;
@@ -268,9 +269,7 @@ public final class C3ProjectService implements PersistentStateComponent<C3Projec
 				String clean = org.c3lang.intellij.C3StdLibRootsProvider.normalizePath(detected);
 				if (clean != null)
 				{
-					C3SettingsState.CompilerProfile profile = settings.getDefaultCompilerProfile();
-					profile.stdlibPath = clean;
-					settings.setCompilerProfiles(List.of(profile));
+					updateDefaultProfileStdlibPath(settings, clean);
 					return List.of(clean);
 				}
 			}
@@ -293,6 +292,18 @@ public final class C3ProjectService implements PersistentStateComponent<C3Projec
 		}
 
 		return List.copyOf(paths);
+	}
+
+	static void updateDefaultProfileStdlibPath(@NotNull C3SettingsState settings, @NotNull String stdlibPath)
+	{
+		C3SettingsState.CompilerProfile defaultProfile = settings.getDefaultCompilerProfile();
+		C3SettingsState.CompilerProfile updatedProfile = new C3SettingsState.CompilerProfile(
+			defaultProfile.name,
+			defaultProfile.binaryPath,
+			defaultProfile.version,
+			stdlibPath
+		);
+		settings.setDefaultCompilerProfile(updatedProfile);
 	}
 
 	private @NotNull VirtualFile findProjectJsonForWrite() throws IOException
@@ -356,7 +367,7 @@ public final class C3ProjectService implements PersistentStateComponent<C3Projec
 		String filePath = file.getPath();
 		for (String stdlibPath : getStdlibPaths())
 		{
-			if (filePath.startsWith(stdlibPath)) return true;
+			if (filePath.equals(stdlibPath) || FileUtil.isAncestor(stdlibPath, filePath, false)) return true;
 		}
 		return false;
 	}

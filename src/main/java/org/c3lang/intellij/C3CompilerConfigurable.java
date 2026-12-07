@@ -63,13 +63,14 @@ public class C3CompilerConfigurable implements SearchableConfigurable, Configura
         C3SettingsState settings = C3SettingsState.getInstance();
         C3SettingsState.CompilerProfile profile = settings.getDefaultCompilerProfile();
         String compilerPath = pathField.getText();
-        profile.binaryPath = compilerPath;
 
         C3CompilerDetector.DetectionResult result = C3CompilerDetector.detect(compilerPath);
-        profile.version = result.versionOr(profile.version);
-        profile.stdlibPath = result.stdlibPathOr(profile.stdlibPath);
-
-        settings.setCompilerProfiles(java.util.List.of(profile));
+        settings.setDefaultCompilerProfile(new C3SettingsState.CompilerProfile(
+            profile.name,
+            compilerPath,
+            result.versionOr(profile.version),
+            result.stdlibPathOr(profile.stdlibPath)
+        ));
     }
 
     @Override public void reset()
