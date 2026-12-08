@@ -104,6 +104,13 @@ public abstract class C3AccessIdentMixinImpl extends C3PsiNamedElementImpl imple
 			C3CallExpr call = findAccessCallExpr();
 			if (call == null) return Collections.emptyList();
 
+			// `Type.method` (e.g. `&StderrLogger.log`): a type has no fields to
+			// access, so the name is one of that type's methods.
+			if (call.getExpr() instanceof C3TypeExpr typeExpr)
+			{
+				return typeMethodResults(typeExpr);
+			}
+
 			AccessIdentSequence seq = getAccessIdentSequence(call);
 			if (seq == null)
 			{
@@ -161,6 +168,37 @@ public abstract class C3AccessIdentMixinImpl extends C3PsiNamedElementImpl imple
 				: Collections.emptyList();
 		}
 
+		private static boolean declaresModule(@Nullable com.intellij.psi.PsiFile file, @NotNull String moduleName)
+		{
+			if (file == null) return false;
+			for (PsiElement child : file.getChildren())
+			{
+				if (child instanceof C3Module module && module.getModuleName() != null
+					&& moduleName.equals(module.getModuleName().getValue()))
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+
+		private @NotNull Collection<C3PsiElement> typeMethodResults(@NotNull C3TypeExpr typeExpr)
+		{
+			String ident = myElement.getNameIdent();
+			C3Type type = typeExpr.getType();
+			C3ModuleDefinition moduleDefinition = myElement.getModuleDefinition();
+			if (ident == null || type == null || moduleDefinition == null) return Collections.emptyList();
+			List<C3PsiElement> result = new ArrayList<>();
+			for (FullyQualifiedName typeName : moduleDefinition.resolve(type))
+			{
+				for (C3PsiElement method : findMethodsForCurrentType(dereference(typeName), ident))
+				{
+					if (!result.contains(method)) result.add(method);
+				}
+			}
+			return result;
+		}
+
 		private @NotNull Collection<C3PsiElement> lastIdentResults(
 				@NotNull FullyQualifiedName currentType,
 				@NotNull String ident,
@@ -213,13 +251,13 @@ public abstract class C3AccessIdentMixinImpl extends C3PsiNamedElementImpl imple
 				return ordered;
 			}
 
-			if (currentType.getModule() != null)
+			// Methods not yet indexed (e.g. while typing) in this very file. Only
+			// the current file is checked: scanning module directories here
+			// parsed whole stdlib folders on every unresolved `.name`.
+			if (currentType.getModule() != null && declaresModule(myElement.getContainingFile(), currentType.getModule().getValue()))
 			{
-				C3Module mod = C3ImportPathMixinImpl.findModuleDirectly(currentType.getModule().getValue(), myElement.getProject());
-				if (mod != null && mod.getContainingFile() != null
-					&& mod.getContainingFile().equals(myElement.getContainingFile()))
 				{
-					for (C3FuncDef funcDef : PsiTreeUtil.findChildrenOfType(mod.getContainingFile(), C3FuncDef.class))
+					for (C3FuncDef funcDef : PsiTreeUtil.findChildrenOfType(myElement.getContainingFile(), C3FuncDef.class))
 					{
 						if (funcDef.getType() != null && currentType.getSuffixName().equals(funcDef.getType().getValue()))
 						{

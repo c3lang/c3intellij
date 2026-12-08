@@ -32,6 +32,9 @@ public interface C3TopLevel extends C3PsiElement {
   C3CtErrorStmt getCtErrorStmt();
 
   @Nullable
+  C3CtFeatdefDecl getCtFeatdefDecl();
+
+  @Nullable
   C3CtIncludeStmt getCtIncludeStmt();
 
   @Nullable

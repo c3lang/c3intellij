@@ -129,7 +129,7 @@ public final class AttributeSpecs
         addSet("tag", true, withUserTypes(Target.FUNCTION, Target.METHOD, Target.MACRO, Target.PARAM, Target.MEMBER, Target.GLOBAL, Target.VAR));
         add("test", false, Target.MODULE_SECTION, Target.FUNCTION);
         addArgs("wasm", Target.FUNCTION, Target.GLOBAL, Target.CONST);
-        add("weak", false, Target.FUNCTION, Target.CONST, Target.GLOBAL);
+        add("weak", false, Target.FUNCTION, Target.CONST, Target.GLOBAL, Target.ALIAS, Target.TYPEDEF, Target.ENUM);
         add("weaklink", false, Target.FUNCTION, Target.CONST, Target.GLOBAL);
         add("winmain", false, Target.FUNCTION);
         // Placement is validated elsewhere or is contextual:

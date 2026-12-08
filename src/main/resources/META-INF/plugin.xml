@@ -22,6 +22,8 @@
         <stubIndex implementation="org.c3lang.intellij.index.ReturnTypeIndex"/>
         <stubIndex implementation="org.c3lang.intellij.index.StructDeclarationIndex"/>
         <stubIndex implementation="org.c3lang.intellij.index.StructMemberDeclarationIndex"/>
+        <fileBasedIndex implementation="org.c3lang.intellij.index.C3FeatureIndex"/>
+        <fileBasedIndex implementation="org.c3lang.intellij.index.C3GlobalIndex"/>
 
         <additionalLibraryRootsProvider implementation="org.c3lang.intellij.C3StdLibRootsProvider"/>
         <fileType name="C3 File"

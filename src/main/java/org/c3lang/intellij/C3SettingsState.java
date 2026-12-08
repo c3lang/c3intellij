@@ -36,25 +36,25 @@ public class C3SettingsState implements PersistentStateComponent<C3SettingsState
         return ApplicationManager.getApplication().getService(C3SettingsState.class);
     }
 
-    public C3SettingsState getState()
+    public synchronized C3SettingsState getState()
     {
         migrateCompilerProfiles();
         return this;
     }
 
-    @Override public void loadState(@NotNull C3SettingsState state)
+    @Override public synchronized void loadState(@NotNull C3SettingsState state)
     {
         XmlSerializerUtil.copyBean(state, this);
         migrateCompilerProfiles();
     }
 
-    public @NotNull List<CompilerProfile> getCompilerProfiles()
+    public synchronized @NotNull List<CompilerProfile> getCompilerProfiles()
     {
         migrateCompilerProfiles();
         return List.copyOf(compilerProfiles);
     }
 
-    public void setCompilerProfiles(@NotNull List<CompilerProfile> profiles)
+    public synchronized void setCompilerProfiles(@NotNull List<CompilerProfile> profiles)
     {
         ArrayList<CompilerProfile> normalized = new ArrayList<>();
         for (CompilerProfile profile : profiles)
@@ -79,14 +79,14 @@ public class C3SettingsState implements PersistentStateComponent<C3SettingsState
         }
     }
 
-    public void addCompilerProfile(@NotNull CompilerProfile profile)
+    public synchronized void addCompilerProfile(@NotNull CompilerProfile profile)
     {
         ArrayList<CompilerProfile> profiles = new ArrayList<>(getCompilerProfiles());
         profiles.add(profile);
         setCompilerProfiles(profiles);
     }
 
-    public void setDefaultCompilerProfile(@NotNull CompilerProfile profile)
+    public synchronized void setDefaultCompilerProfile(@NotNull CompilerProfile profile)
     {
         ArrayList<CompilerProfile> profiles = new ArrayList<>(getCompilerProfiles());
         if (profiles.isEmpty())
@@ -100,12 +100,12 @@ public class C3SettingsState implements PersistentStateComponent<C3SettingsState
         setCompilerProfiles(profiles);
     }
 
-    public boolean hasCompilerProfiles()
+    public synchronized boolean hasCompilerProfiles()
     {
         return !getCompilerProfiles().isEmpty();
     }
 
-    public @NotNull CompilerProfile getDefaultCompilerProfile()
+    public synchronized @NotNull CompilerProfile getDefaultCompilerProfile()
     {
         migrateCompilerProfiles();
         return compilerProfiles.isEmpty()
@@ -118,12 +118,12 @@ public class C3SettingsState implements PersistentStateComponent<C3SettingsState
             : compilerProfiles.get(0);
     }
 
-    public @NotNull String getDefaultCompilerBinaryPath()
+    public synchronized @NotNull String getDefaultCompilerBinaryPath()
     {
         return getDefaultCompilerProfile().binaryPath;
     }
 
-    public @NotNull List<StdlibEntry> getStdlibEntries()
+    public synchronized @NotNull List<StdlibEntry> getStdlibEntries()
     {
         ArrayList<StdlibEntry> entries = new ArrayList<>();
         for (CompilerProfile profile : getCompilerProfiles())
@@ -136,7 +136,7 @@ public class C3SettingsState implements PersistentStateComponent<C3SettingsState
         return List.copyOf(entries);
     }
 
-    public void setStdlibEntries(@NotNull List<StdlibEntry> entries)
+    public synchronized void setStdlibEntries(@NotNull List<StdlibEntry> entries)
     {
         ArrayList<CompilerProfile> profiles = new ArrayList<>(getCompilerProfiles());
         if (profiles.isEmpty())
@@ -153,17 +153,17 @@ public class C3SettingsState implements PersistentStateComponent<C3SettingsState
         setCompilerProfiles(profiles);
     }
 
-    public void addStdlibEntry(@NotNull String name, @NotNull String path)
+    public synchronized void addStdlibEntry(@NotNull String name, @NotNull String path)
     {
         addCompilerProfile(new CompilerProfile(name, sdk, "", path));
     }
 
-    public boolean hasStdlibEntries()
+    public synchronized boolean hasStdlibEntries()
     {
         return !getStdlibEntries().isEmpty();
     }
 
-    public @NotNull List<String> getStdlibPaths()
+    public synchronized @NotNull List<String> getStdlibPaths()
     {
         ArrayList<String> paths = new ArrayList<>();
         for (StdlibEntry entry : getStdlibEntries())
@@ -173,12 +173,12 @@ public class C3SettingsState implements PersistentStateComponent<C3SettingsState
         return List.copyOf(paths);
     }
 
-    public @NotNull String getDefaultStdlibPath()
+    public synchronized @NotNull String getDefaultStdlibPath()
     {
         return getDefaultCompilerProfile().stdlibPath;
     }
 
-    private void migrateCompilerProfiles()
+    private synchronized void migrateCompilerProfiles()
     {
         if (compilerProfiles == null)
         {

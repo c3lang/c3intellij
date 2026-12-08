@@ -141,8 +141,10 @@ public abstract class C3PathIdentMixinImpl extends C3PsiNamedElementImpl impleme
 			C3ParameterList parameterList = funcDef.getFnParameterList().getParameterList();
 			if (parameterList != null)
 			{
-				for (C3ParamDecl paramDecl : parameterList.getParamDeclList())
+				List<C3ParamDecl> paramDecls = parameterList.getParamDeclList();
+				for (int index = 0; index < paramDecls.size(); index++)
 				{
+					C3ParamDecl paramDecl = paramDecls.get(index);
 					C3Parameter param = paramDecl.getParameter();
 					boolean matches = myName.equals(param.getNameIdent()) || myName.equals(param.getName());
 					if (!matches)
@@ -162,6 +164,16 @@ public abstract class C3PathIdentMixinImpl extends C3PsiNamedElementImpl impleme
 						if (type != null)
 						{
 							return resolveBaseTypeFqn(type, funcDef);
+						}
+						// A typeless first parameter of a method is its
+						// receiver (`&win` in `fn void GfxWindow.set_flags(&win, ...)`).
+						C3Type ownerType = funcDef.getFuncHeader().getFuncName().getType();
+						if (index == 0 && ownerType != null)
+						{
+							FullyQualifiedName fqn = resolveBaseTypeFqn(ownerType, funcDef);
+							if (fqn != null) return fqn;
+							ShortType methodType = funcDef.getType();
+							if (methodType != null) return new FullyQualifiedName(funcDef.getModuleName(), methodType.getValue());
 						}
 					}
 				}
@@ -230,7 +242,14 @@ public abstract class C3PathIdentMixinImpl extends C3PsiNamedElementImpl impleme
 			}
 		}
 
-		return findTopLevelConstType(myName);
+		FullyQualifiedName topLevel = findTopLevelConstType(myName);
+		if (topLevel != null) return topLevel;
+		// A global declared in another file (`_gfx` in gfx_private.c3). A
+		// local of that name (even an untyped `var`) shadows it.
+		if (!decls.isEmpty()) return null;
+		C3ModuleDefinition moduleDefinition = getModuleDefinition();
+		if (moduleDefinition == null) return null;
+		return org.c3lang.intellij.index.GlobalService.typeOf(myName, moduleDefinition, getProject());
 	}
 
 	/**

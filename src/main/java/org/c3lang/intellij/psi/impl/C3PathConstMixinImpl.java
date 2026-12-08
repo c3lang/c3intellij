@@ -95,7 +95,9 @@ public abstract class C3PathConstMixinImpl extends C3PsiNamedElementImpl impleme
 				NameIndexService.INSTANCE.findByNameEndsWith(myElement.getText(), myElement.getProject()))
 			{
 				if (!moduleDefinition.containsImportOrSameModule(el)) continue;
-				if (el instanceof C3EnumConstant) result.add(el);
+				// Enum and constset members both resolve from a bare name,
+				// picked by the expected type when several match.
+				if (el instanceof C3EnumConstant || el instanceof C3ConstdefConstant) result.add(el);
 				else if (el instanceof C3ConstDeclarationStmt) consts.add(el);
 				else if (el instanceof C3FaultDefinition) faults.add(el);
 			}
@@ -128,7 +130,11 @@ public abstract class C3PathConstMixinImpl extends C3PsiNamedElementImpl impleme
 			{
 				C3EnumDeclaration enumDecl =
 					com.intellij.psi.util.PsiTreeUtil.getParentOfType(candidate, C3EnumDeclaration.class);
-				if (enumDecl != null && expectedName.equals(enumDecl.getTypeName().getText().strip()))
+				C3ConstdefDeclaration constdefDecl =
+					com.intellij.psi.util.PsiTreeUtil.getParentOfType(candidate, C3ConstdefDeclaration.class);
+				C3TypeName owner = enumDecl != null ? enumDecl.getTypeName()
+					: constdefDecl != null ? constdefDecl.getTypeName() : null;
+				if (owner != null && expectedName.equals(owner.getText().strip()))
 				{
 					matching.add(candidate);
 				}

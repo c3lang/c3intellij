@@ -24,6 +24,8 @@ import org.c3lang.intellij.psi.C3BinaryExpr;
 import org.c3lang.intellij.psi.C3BinaryOp;
 import org.c3lang.intellij.psi.C3BitstructBody;
 import org.c3lang.intellij.psi.C3BitstructDeclaration;
+import org.c3lang.intellij.psi.C3ConstdefConstant;
+import org.c3lang.intellij.psi.C3ConstdefDeclaration;
 import org.c3lang.intellij.psi.C3BitstructDef;
 import org.c3lang.intellij.psi.C3BitstructSimpleDef;
 import org.c3lang.intellij.psi.C3CallArgList;
@@ -89,6 +91,7 @@ import org.c3lang.intellij.psi.C3TryUnwrapChain;
 import org.c3lang.intellij.psi.C3TryUnwrapMixin;
 import org.c3lang.intellij.psi.C3Type;
 import org.c3lang.intellij.psi.C3TypeAccessExpr;
+import org.c3lang.intellij.psi.C3TypeExpr;
 import org.c3lang.intellij.psi.C3TypeName;
 import org.c3lang.intellij.psi.C3TypedefDecl;
 import org.c3lang.intellij.psi.C3TypedefType;
@@ -365,12 +368,26 @@ public final class TypeChecker
         boolean sourceNumeric = isNumericKind(effectiveSource) || isNumericName(resolvedSource);
         if (targetNumeric && sourceNumeric)
         {
-            return narrowingWarning(resolvedTarget, effectiveSource, operand);
+            // Numeric casts are always explicit and intentional: no warning.
+            return null;
         }
 
-        boolean targetPointer = isPointerLikeName(resolvedTarget);
+        // A scalar casts to a vector by splatting: `(int[<4>])8` is
+        // `{ 8, 8, 8, 8 }`, valid when the scalar casts to the element type.
+        VectorInfo targetVector = parseVector(resolvedTarget);
+        if (targetVector != null && sourceNumeric && !isVectorName(resolvedSource))
+        {
+            return isNumericName(TypeCanonicalizer.resolveCastType(targetVector.element, project, contextModule))
+                ? null
+                : CastDiagnostic.error("Cannot cast '" + sourceName + "' to '" + shortName(target) + "'.");
+        }
+
+        // `ZString` is `typedef ZString = inline char*`: as a pointer it casts
+        // to any other pointer, e.g. `(Win32_LPCSTR)name` where that is a
+        // `CChar*` (not literally `char*`).
+        boolean targetPointer = isPointerLikeName(resolvedTarget) || isZStringName(resolvedTarget);
         boolean sourcePointer = effectiveSource.getKind() == InferredType.Kind.POINTER
-            || isPointerLikeName(resolvedSource);
+            || isPointerLikeName(resolvedSource) || isZStringName(resolvedSource);
         if (targetPointer && sourcePointer) return null;
         if (effectiveSource.getKind() == InferredType.Kind.POINTER && isIntegerName(resolvedTarget))
         {
@@ -506,11 +523,6 @@ public final class TypeChecker
                 + "' is checked at runtime and may fail.");
         }
 
-        static @NotNull CastDiagnostic narrowingWarning(@NotNull String shortTarget)
-        {
-            return new CastDiagnostic(true, "Cast to '" + shortTarget
-                + "' may silently lose precision for a non-constant expression.");
-        }
     }
 
     private static boolean isNumericName(@NotNull String typeName)
@@ -541,10 +553,28 @@ public final class TypeChecker
             || clean.endsWith("**");
     }
 
+    private static boolean isZStringName(@NotNull String typeName)
+    {
+        return shortName(normalize(typeName)).equals("ZString");
+    }
+
+    /**
+     * A function pointer type, `fn void(int)` (normalized `fnvoid(int)`):
+     * the resolved form of a function-type alias. It holds `null` and casts
+     * like any other pointer. User and builtin type names never start with
+     * a lowercase `fn` followed by a parameter list.
+     */
+    static boolean isFnTypeName(@NotNull String typeName)
+    {
+        String clean = normalize(typeName);
+        return clean.startsWith("fn") && clean.endsWith(")") && clean.contains("(");
+    }
+
     private static boolean isPointerLikeName(@NotNull String typeName)
     {
         String clean = normalize(typeName);
         if (clean.endsWith("*")) return true;
+        if (isFnTypeName(clean)) return true;
         if (clean.endsWith("[]")) return true;
         return parseArray(clean) != null || parseVector(clean) != null;
     }
@@ -706,60 +736,6 @@ public final class TypeChecker
         return staticallyImplements(structName, cleanTarget, project);
     }
 
-    /**
-     * Warning for {@code (narrow_type)complex_expr}: the value may silently
-     * lose precision even though the compiler accepts the cast. Literals and
-     * simple expressions are skipped.
-     */
-    private static @Nullable CastDiagnostic narrowingWarning(
-            @NotNull String resolvedTarget, @NotNull InferredType effectiveSource, @Nullable C3Expr operand)
-    {
-        if (operand == null || isSimpleOperand(operand)) return null;
-        if (effectiveSource.isLiteral()) return null;
-        String shortTarget = shortName(resolvedTarget);
-        if (shortTarget.equals("bool")) return null;
-        int[] targetBits = INT_TYPES.get(shortTarget);
-        if (targetBits == null && !shortTarget.equals("char") && !shortTarget.equals("ichar")) return null;
-        int targetWidth = targetBits != null ? targetBits[0] : 8;
-        Integer sourceWidth = numericWidth(effectiveSource);
-        // int -> float widens implicitly and is always fine.
-        if (FLOAT_TYPES.containsKey(shortTarget)) return null;
-        if (effectiveSource.getKind() == InferredType.Kind.FLOAT && targetBits == null) return null;
-        if (sourceWidth != null && sourceWidth <= targetWidth) return null;
-        return CastDiagnostic.narrowingWarning(shortTarget);
-    }
-
-    private static @Nullable Integer numericWidth(@NotNull InferredType type)
-    {
-        String shortSource = shortName(type.getName());
-        int[] intBits = INT_TYPES.get(shortSource);
-        if (intBits != null) return intBits[0];
-        if (shortSource.equals("char") || shortSource.equals("ichar")) return 8;
-        Integer floatBits = FLOAT_TYPES.get(shortSource);
-        if (floatBits != null) return floatBits;
-        return switch (type.getKind())
-        {
-            case INT, CHAR -> 32;
-            case FLOAT -> 64;
-            default -> null;
-        };
-    }
-
-    private static boolean isSimpleOperand(@NotNull C3Expr operand)
-    {
-        if (operand instanceof C3LiteralExpr
-            || operand instanceof C3StringExpr
-            || operand instanceof C3KeywordExpr
-            || operand instanceof C3PathIdentExpr
-            || operand instanceof C3PathConstExpr) return true;
-        if (operand instanceof C3GroupedExpr grouped)
-        {
-            C3Expr inner = grouped.getExpr();
-            return inner != null && isSimpleOperand(inner);
-        }
-        return false;
-    }
-
     // ------------------------------------------------------------------
     // Compatibility
     // ------------------------------------------------------------------
@@ -883,6 +859,13 @@ public final class TypeChecker
             String backing = TypeCanonicalizer.inlineConstdefBacking(source.getName(), project, contextModule);
             if (backing != null) resolvedSource = kindOf(backing);
         }
+        if (resolvedSource != source)
+        {
+            // The backing type may itself be an alias: `constset P : inline
+            // NSInteger` with `alias NSInteger = ARCH_64_BIT ??? long : int`.
+            String chained = TypeCanonicalizer.resolveAlias(resolvedSource.getName(), project, contextModule, 0);
+            if (chained != null && !namesEqual(chained, resolvedSource.getName())) resolvedSource = kindOf(chained);
+        }
 
         if (resolvedTarget == null && resolvedSource == source) return direct;
         String finalTarget = resolvedTarget != null ? resolvedTarget.text : target;
@@ -977,6 +960,7 @@ public final class TypeChecker
                 break;
             case NULL:
                 if (target.endsWith("*") || target.endsWith("?") || target.endsWith("!")) return null;
+                if (isFnTypeName(target)) return null;
                 break;
             case BOOL:
                 break;
@@ -2721,6 +2705,17 @@ public final class TypeChecker
             Double a = floatOperand(left);
             Double b = floatOperand(right);
             String name = arithmeticFloatName(left, right);
+            // A literal adapts to the typed float operand, like integer
+            // literals do: `x * 0x1p64` with a float `x` may narrow back to
+            // float, since every operand implicitly converts to float.
+            if (left.isLiteral() && !right.isLiteral() && right.getKind() == InferredType.Kind.FLOAT)
+            {
+                name = promoteNarrowFloat(right.getName());
+            }
+            else if (right.isLiteral() && !left.isLiteral() && left.getKind() == InferredType.Kind.FLOAT)
+            {
+                name = promoteNarrowFloat(left.getName());
+            }
             if (name == null) return null;
             if (a != null && b != null)
             {
@@ -2875,17 +2870,49 @@ public final class TypeChecker
             return null;
         }
         if (resolved == null) return null;
+        InferredType constant = integerConstantValue(resolved);
+        if (constant != null) return constant;
         InferredType declared = inferDeclaredType(resolved, depth);
         if (declared != null) return declared;
         if (resolved instanceof C3EnumConstant enumConstant)
         {
             return enumTypeOf(enumConstant);
         }
+        if (resolved instanceof C3ConstdefConstant constdefConstant)
+        {
+            return constdefTypeOf(constdefConstant);
+        }
         if (resolved instanceof C3ConstDeclarationStmt constDecl && constDecl.getExpr() != null)
         {
             return infer(constDecl.getExpr(), depth + 1);
         }
         return null;
+    }
+
+    /**
+     * A typed integer constant with a known value narrows like a literal:
+     * `const uint UC_KEY_ACTION_DOWN = 0;` passes to a `ushort` because 0
+     * fits. Keeps the declared type name; the value decides narrowing.
+     */
+    private static @Nullable InferredType integerConstantValue(@NotNull PsiElement resolved)
+    {
+        if (!(resolved instanceof C3ConstDeclarationStmt constDecl)) return null;
+        try
+        {
+            if (constDecl.getType() == null || constDecl.getExpr() == null) return null;
+            String typeText = normalize(constDecl.getType().getText());
+            if (!INT_TYPES.containsKey(shortName(typeText))) return null;
+            Long value = evalSize(constDecl.getExpr().getText(), constDecl.getProject(), ModuleName.from(constDecl), 0);
+            if (value == null) return null;
+            BigInteger big = BigInteger.valueOf(value);
+            int[] bits = INT_TYPES.get(shortName(typeText));
+            if (bits != null && !fits(big, bits)) return null;
+            return InferredType.intLiteral(big, typeText);
+        }
+        catch (Exception e)
+        {
+            return null;
+        }
     }
 
     private static @Nullable InferredType inferEnumAccess(@NotNull C3EnumAccessExpr enumAccess)
@@ -2983,6 +3010,13 @@ public final class TypeChecker
         return kindOf(inferred.getName());
     }
 
+    private static @Nullable InferredType constdefTypeOf(@NotNull C3ConstdefConstant constant)
+    {
+        C3ConstdefDeclaration declaration = PsiTreeUtil.getParentOfType(constant, C3ConstdefDeclaration.class);
+        if (declaration == null || declaration.getTypeName() == null) return null;
+        return InferredType.of(InferredType.Kind.NAMED, declaration.getTypeName().getText().strip());
+    }
+
     private static @Nullable InferredType enumTypeOf(@NotNull C3EnumConstant enumConstant)
     {
         C3EnumDeclaration declaration = PsiTreeUtil.getParentOfType(enumConstant, C3EnumDeclaration.class);
@@ -3024,6 +3058,11 @@ public final class TypeChecker
         {
             InferredType enumType = enumTypeOf(enumConstant);
             return enumType != null ? enumType.getName() : null;
+        }
+        if (resolved instanceof C3ConstdefConstant constdefConstant)
+        {
+            InferredType constdefType = constdefTypeOf(constdefConstant);
+            return constdefType != null ? constdefType.getName() : null;
         }
         return null;
     }
@@ -3085,6 +3124,8 @@ public final class TypeChecker
             if (accessIdent == null) return null;
             InferredType builtin = builtinMemberType(call.getExpr(), accessIdent.getNameIdent(), depth);
             if (builtin != null) return builtin;
+            // `Type.method` names a method, not a value of a known type here.
+            if (call.getExpr() instanceof C3TypeExpr) return null;
             PsiElement resolved = accessIdent.getReference().resolve();
             if (resolved instanceof C3StructMemberDeclaration member && member.getStructPathType() != null)
             {
@@ -3457,6 +3498,8 @@ public final class TypeChecker
             C3Expr argExpr = arg.getExpr();
             if (argExpr == null) continue;
             InferredType argType = infer(argExpr, depth + 1);
+            // `if (catch win) return false;` narrows `win` for later uses.
+            if (argType != null) argType = narrowedSource(argExpr, argType);
             if (argType != null && isOptionalName(argType.getName()))
             {
                 return kindOf(result.getName() + "?");
@@ -3546,6 +3589,31 @@ public final class TypeChecker
                 return text.isEmpty() || "var".equals(text) ? null : text;
             }
             return null;
+        }
+        if (parent instanceof C3Arg)
+        {
+            // A call argument: the parameter's declared type.
+            String paramType = CallChecker.expectedParameterType(expr);
+            return paramType != null && !paramType.isBlank() ? paramType.strip() : null;
+        }
+        if (parent instanceof C3ReturnStmt)
+        {
+            // A returned value: the enclosing function's or macro's return type.
+            PsiElement owner = PsiTreeUtil.getParentOfType(expr,
+                C3LambdaDeclExpr.class, C3LambdaDeclShortExpr.class, C3FuncDefinition.class, C3MacroDefinition.class);
+            C3OptionalType returnType = null;
+            if (owner instanceof C3FuncDefinition definition && definition.getFuncDef() != null
+                && definition.getFuncDef().getFuncHeader() != null)
+            {
+                returnType = definition.getFuncDef().getFuncHeader().getOptionalType();
+            }
+            else if (owner instanceof C3MacroDefinition macro && macro.getMacroHeader() != null)
+            {
+                returnType = macro.getMacroHeader().getOptionalType();
+            }
+            if (returnType == null || returnType.getType() == null) return null;
+            String text = returnType.getType().getText().strip();
+            return text.isEmpty() ? null : text;
         }
         if (parent instanceof C3CaseStmt caseStmt && caseStmt.getExprList().contains(expr))
         {

@@ -2203,6 +2203,39 @@ public class C3Parser implements PsiParser, LightPsiParser {
   }
 
   /* ********************************************************** */
+  // KW_CT_FEATDEF CONST_IDENT (EQ expr)? EOS
+  public static boolean ct_featdef_decl(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "ct_featdef_decl")) return false;
+    if (!nextTokenIs(b, KW_CT_FEATDEF)) return false;
+    boolean r, p;
+    Marker m = enter_section_(b, l, _NONE_, CT_FEATDEF_DECL, null);
+    r = consumeTokens(b, 1, KW_CT_FEATDEF, CONST_IDENT);
+    p = r; // pin = 1
+    r = r && report_error_(b, ct_featdef_decl_2(b, l + 1));
+    r = p && consumeToken(b, EOS) && r;
+    exit_section_(b, l, m, r, p, null);
+    return r || p;
+  }
+
+  // (EQ expr)?
+  private static boolean ct_featdef_decl_2(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "ct_featdef_decl_2")) return false;
+    ct_featdef_decl_2_0(b, l + 1);
+    return true;
+  }
+
+  // EQ expr
+  private static boolean ct_featdef_decl_2_0(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "ct_featdef_decl_2_0")) return false;
+    boolean r;
+    Marker m = enter_section_(b);
+    r = consumeToken(b, EQ);
+    r = r && expr(b, l + 1, -1);
+    exit_section_(b, m, null, r);
+    return r;
+  }
+
+  /* ********************************************************** */
   // KW_CT_FOR for_cond COLON statement_list? KW_CT_ENDFOR
   public static boolean ct_for_stmt(PsiBuilder b, int l) {
     if (!recursion_guard_(b, l, "ct_for_stmt")) return false;
@@ -3908,7 +3941,7 @@ public class C3Parser implements PsiParser, LightPsiParser {
   //     | KW_TRY | KW_TYPEDEF | KW_TYPEID | KW_UNION | KW_VAR | KW_WHILE
   //     | KW_CT_ASSERT | KW_CT_CASE | KW_CT_DEFAULT | KW_CT_DEFINED | KW_CT_ECHO
   //     | KW_CT_ELSE | KW_CT_ENDFOR | KW_CT_ENDFOREACH | KW_CT_ENDIF | KW_CT_ENDSWITCH
-  //     | KW_CT_ERROR | KW_CT_EVAL | KW_CT_EVALTYPE | KW_CT_FEATURE | KW_CT_EXEC
+  //     | KW_CT_ERROR | KW_CT_EVAL | KW_CT_EVALTYPE | KW_CT_FEATURE | KW_CT_FEATDEF | KW_CT_EXEC
   //     | KW_CT_FOR | KW_CT_FOREACH | KW_CT_IF | KW_CT_INCLUDE | KW_CT_EXPAND
   //     | KW_CT_REFLECT
   //     | KW_CT_STRINGIFY | KW_CT_SWITCH | KW_CT_TYPEOF
@@ -3978,6 +4011,7 @@ public class C3Parser implements PsiParser, LightPsiParser {
     if (!r) r = consumeToken(b, KW_CT_EVAL);
     if (!r) r = consumeToken(b, KW_CT_EVALTYPE);
     if (!r) r = consumeToken(b, KW_CT_FEATURE);
+    if (!r) r = consumeToken(b, KW_CT_FEATDEF);
     if (!r) r = consumeToken(b, KW_CT_EXEC);
     if (!r) r = consumeToken(b, KW_CT_FOR);
     if (!r) r = consumeToken(b, KW_CT_FOREACH);
@@ -5771,6 +5805,7 @@ public class C3Parser implements PsiParser, LightPsiParser {
   //     | ct_error_stmt
   //     | ct_echo_stmt
   //     | ct_include_stmt
+  //     | ct_featdef_decl
   //     | KW_CT_EXPAND grouped_expr
   //     | type_decl
   //     | alias_decl
@@ -5791,7 +5826,8 @@ public class C3Parser implements PsiParser, LightPsiParser {
     if (!r) r = ct_error_stmt(b, l + 1);
     if (!r) r = ct_echo_stmt(b, l + 1);
     if (!r) r = ct_include_stmt(b, l + 1);
-    if (!r) r = top_level_6(b, l + 1);
+    if (!r) r = ct_featdef_decl(b, l + 1);
+    if (!r) r = top_level_7(b, l + 1);
     if (!r) r = type_decl(b, l + 1);
     if (!r) r = alias_decl(b, l + 1);
     if (!r) r = faultdef_decl(b, l + 1);
@@ -5834,8 +5870,8 @@ public class C3Parser implements PsiParser, LightPsiParser {
   }
 
   // KW_CT_EXPAND grouped_expr
-  private static boolean top_level_6(PsiBuilder b, int l) {
-    if (!recursion_guard_(b, l, "top_level_6")) return false;
+  private static boolean top_level_7(PsiBuilder b, int l) {
+    if (!recursion_guard_(b, l, "top_level_7")) return false;
     boolean r;
     Marker m = enter_section_(b);
     r = consumeToken(b, KW_CT_EXPAND);

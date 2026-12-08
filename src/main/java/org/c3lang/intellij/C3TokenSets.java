@@ -127,6 +127,7 @@ public interface C3TokenSets
                                            C3Types.KW_CT_ERROR,
                                            C3Types.KW_CT_EVAL,
                                            C3Types.KW_CT_FEATURE,
+                                           C3Types.KW_CT_FEATDEF,
                                            C3Types.KW_CT_FOR,
                                            C3Types.KW_CT_FOREACH,
                                            C3Types.KW_CT_IF,

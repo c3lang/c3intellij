@@ -163,6 +163,10 @@ import_paths ::= import_path (COMMA import_path)*
 
 ct_include_stmt ::= KW_CT_INCLUDE string_expr attributes? EOS
 
+// `$featdef FOO;` or `$featdef FOO = A | !B;`: declares a feature for
+// `$feat(...)` / `@feat(...)`.
+ct_featdef_decl ::= KW_CT_FEATDEF CONST_IDENT (EQ expr)? EOS { pin=1 }
+
 asm_declaration ::= KW_ASM expr attributes? EOS
 
 top_level ::= import_decl
@@ -171,6 +175,7 @@ top_level ::= import_decl
     | ct_error_stmt
     | ct_echo_stmt
     | ct_include_stmt
+    | ct_featdef_decl
     | KW_CT_EXPAND grouped_expr
     | type_decl
     | alias_decl
@@ -563,7 +568,7 @@ private keyword_list ::= KW_ALIAS | KW_ANY | KW_ATTRDEF | KW_ASM | KW_ASSERT
     | KW_TRY | KW_TYPEDEF | KW_TYPEID | KW_UNION | KW_VAR | KW_WHILE
     | KW_CT_ASSERT | KW_CT_CASE | KW_CT_DEFAULT | KW_CT_DEFINED | KW_CT_ECHO
     | KW_CT_ELSE | KW_CT_ENDFOR | KW_CT_ENDFOREACH | KW_CT_ENDIF | KW_CT_ENDSWITCH
-    | KW_CT_ERROR | KW_CT_EVAL | KW_CT_EVALTYPE | KW_CT_FEATURE | KW_CT_EXEC
+    | KW_CT_ERROR | KW_CT_EVAL | KW_CT_EVALTYPE | KW_CT_FEATURE | KW_CT_FEATDEF | KW_CT_EXEC
     | KW_CT_FOR | KW_CT_FOREACH | KW_CT_IF | KW_CT_INCLUDE | KW_CT_EXPAND
     | KW_CT_REFLECT
     | KW_CT_STRINGIFY | KW_CT_SWITCH | KW_CT_TYPEOF

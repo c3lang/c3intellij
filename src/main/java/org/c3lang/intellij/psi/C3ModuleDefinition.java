@@ -124,7 +124,12 @@ public interface C3ModuleDefinition extends C3ModuleNamePsiElement
 			if (!importPath.isPublicImport()) continue;
 
 			ModuleName imported = importPath.getModuleName();
-			if (importCovers(importPath, moduleName)
+			// c3c's module_inclusion_match works both ways: `import
+			// std::gfx::egl @public` also exposes the private declarations of
+			// the ancestor `std::gfx` (unless `@norecurse`).
+			boolean ancestor = imported != null && moduleName != null
+				&& !importPath.isNoRecurseImport() && moduleName.covers(imported);
+			if ((importCovers(importPath, moduleName) || ancestor)
 				&& (best == null || imported.getValue().length() > best.getValue().length()))
 			{
 				best = imported;

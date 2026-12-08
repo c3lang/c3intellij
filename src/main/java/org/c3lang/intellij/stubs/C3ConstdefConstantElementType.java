@@ -5,6 +5,7 @@ import com.intellij.psi.stubs.IndexSink;
 import com.intellij.psi.stubs.StubElement;
 import com.intellij.psi.stubs.StubInputStream;
 import com.intellij.psi.stubs.StubOutputStream;
+import org.c3lang.intellij.index.NameIndex;
 import org.c3lang.intellij.psi.C3ConstdefConstant;
 import org.c3lang.intellij.psi.C3StubElementType;
 import org.c3lang.intellij.psi.C3StubElementTypeFactory;
@@ -54,6 +55,6 @@ public class C3ConstdefConstantElementType extends C3StubElementType<C3ConstdefC
 	@Override
 	public void indexStub(@NotNull C3ConstdefConstantStub stub, @NotNull IndexSink sink)
 	{
-		// Intentionally not indexed yet.
+		sink.occurrence(NameIndex.KEY, stub.getFqName().getFullName());
 	}
 }

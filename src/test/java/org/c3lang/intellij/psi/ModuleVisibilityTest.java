@@ -77,6 +77,31 @@ public class ModuleVisibilityTest extends BasePlatformTestCase
 		assertEmpty(errors);
 	}
 
+	public void testPublicImportOfSubmoduleExposesAncestorPrivates()
+	{
+		// gfx_macos.c3: `import std::gfx::egl @public;` makes the private
+		// `std::gfx::_window_set_flags` visible (c3c's module_inclusion_match
+		// matches in both directions).
+		myFixture.configureByText("main.c3", """
+			module gfx;
+			fn void set_flags(int a) @private {}
+
+			module gfx::egl;
+			fn void load() {}
+
+			module gfx::macos;
+			import gfx::egl @public;
+			fn void test()
+			{
+				gfx::set_flags(1);
+			}
+			""");
+		myFixture.enableInspections(new LocalInspectionTool[]{new ImportModuleInspection()});
+
+		List<HighlightInfo> errors = myFixture.doHighlighting(HighlightSeverity.ERROR);
+		assertEmpty(errors);
+	}
+
 	public void testSiblingModuleCannotResolvePrivateFunction()
 	{
 		myFixture.configureByText("main.c3", """

@@ -71,6 +71,7 @@ public interface C3Types {
   IElementType CT_DEFINED_EXPR = new C3ElementType("CT_DEFINED_EXPR");
   IElementType CT_ECHO_STMT = new C3ElementType("CT_ECHO_STMT");
   IElementType CT_ERROR_STMT = new C3ElementType("CT_ERROR_STMT");
+  IElementType CT_FEATDEF_DECL = new C3ElementType("CT_FEATDEF_DECL");
   IElementType CT_FEATURE_EXPR = new C3ElementType("CT_FEATURE_EXPR");
   IElementType CT_FOREACH_STMT = new C3ElementType("CT_FOREACH_STMT");
   IElementType CT_FOR_STMT = new C3ElementType("CT_FOR_STMT");
@@ -263,6 +264,7 @@ public interface C3Types {
   IElementType KW_CT_EVALTYPE = new C3TokenType("KW_CT_EVALTYPE");
   IElementType KW_CT_EXEC = new C3TokenType("KW_CT_EXEC");
   IElementType KW_CT_EXPAND = new C3TokenType("KW_CT_EXPAND");
+  IElementType KW_CT_FEATDEF = new C3TokenType("KW_CT_FEATDEF");
   IElementType KW_CT_FEATURE = new C3TokenType("KW_CT_FEATURE");
   IElementType KW_CT_FOR = new C3TokenType("KW_CT_FOR");
   IElementType KW_CT_FOREACH = new C3TokenType("KW_CT_FOREACH");
@@ -544,6 +546,9 @@ public interface C3Types {
       }
       else if (type == CT_ERROR_STMT) {
         return new C3CtErrorStmtImpl(node);
+      }
+      else if (type == CT_FEATDEF_DECL) {
+        return new C3CtFeatdefDeclImpl(node);
       }
       else if (type == CT_FEATURE_EXPR) {
         return new C3CtFeatureExprImpl(node);

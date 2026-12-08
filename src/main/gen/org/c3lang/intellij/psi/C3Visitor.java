@@ -259,6 +259,10 @@ public class C3Visitor extends PsiElementVisitor {
     visitPsiElement(o);
   }
 
+  public void visitCtFeatdefDecl(@NotNull C3CtFeatdefDecl o) {
+    visitPsiElement(o);
+  }
+
   public void visitCtFeatureExpr(@NotNull C3CtFeatureExpr o) {
     visitExpr(o);
   }

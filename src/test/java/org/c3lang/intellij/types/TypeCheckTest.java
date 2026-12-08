@@ -93,6 +93,34 @@ public class TypeCheckTest extends BasePlatformTestCase
             """);
     }
 
+    public void testFloatTimesDoubleLiteralNarrowsToFloat()
+    {
+        // math.c3: `_frexpf(x * 0x1p64, e)` with a float `x`. The literal
+        // converts to float, so the whole expression may narrow to float.
+        assertNoTypeErrors("""
+            module test;
+            fn float _frexpf(float x, int* e) => x;
+            fn float frexp(float x, int* e)
+            {
+                x = _frexpf(x * 0x1p64, e);
+                float y = 2.5 * x + 1.0;
+                return x * 0.5;
+            }
+            """);
+    }
+
+    public void testFloatTimesDoubleVariableStaysDouble()
+    {
+        List<HighlightInfo> errors = errorsWithText(check("""
+            module test;
+            fn void foo(float x, double d)
+            {
+                float r = x * d;
+            }
+            """), "Cannot assign 'double' to 'float'.");
+        assertEquals("A double variable operand cannot narrow, got: " + errors, 1, errors.size());
+    }
+
     public void testFloat128ArithmeticKeepsWidestOperandPrecision()
     {
         List<HighlightInfo> errors = errorsWithText(check("""
@@ -601,6 +629,256 @@ public class TypeCheckTest extends BasePlatformTestCase
                 Place p = AT;
                 bool b = decl.instr == AT;
                 bool c = decl.place != AT;
+            }
+            """);
+    }
+
+    public void testConstsetConstantUsesExpectedType()
+    {
+        // gfx.c3: `return NULL;` in a function returning a constset, while an
+        // enum elsewhere also has NULL. Arguments pick the parameter's type.
+        assertNoErrors("""
+            module test;
+            enum TokenType { NULL, NUMBER }
+            constset Key : inline char { NULL = 0, ESCAPE = 27 }
+            enum Cursor { NORMAL, HAND }
+            enum Mode { NORMAL, FAST }
+            fn Key key_from(uint code)
+            {
+                if (code > 10) return NULL;
+                return ESCAPE;
+            }
+            fn void set_cursor(Cursor c) {}
+            fn void main()
+            {
+                set_cursor(NORMAL);
+                Key k = NULL;
+                TokenType t = NULL;
+            }
+            """);
+    }
+
+    public void testNamedParameterAfterTypedVaarg()
+    {
+        // os::dlopen_any(ZString... names, DylibOpenOptions opts = {}):
+        // positional arguments all go to the vaarg; `opts` is named-only.
+        assertNoErrors("""
+            module test;
+            bitstruct Opts : int { bool global_symbols; bool safe_search; }
+            typedef Handle = void*;
+            fn Handle? dlopen_any(ZString... names, Opts opts = {}) => null;
+            fn void main()
+            {
+                Handle? h = dlopen_any("a", "b", "c", opts: { .global_symbols, .safe_search });
+                Handle? h2 = dlopen_any("a", "b");
+            }
+            """);
+    }
+
+    public void testWeakAliasOk()
+    {
+        assertNoErrors("""
+            module test;
+            alias Vec2 @weak = float[<2>];
+            typedef Id @weak = int;
+            enum Mode @weak { ON, OFF }
+            """);
+    }
+
+    public void testZStringCastsToCharAliasPointer()
+    {
+        // os.c3: `(Win32_LPCSTR)name` with Win32_LPCSTR = CChar*, where CChar
+        // is a compile-time ternary alias.
+        assertNoErrors("""
+            module test;
+            alias CCh = $$C_CHAR_IS_SIGNED ??? ichar : char;
+            alias Win_Cchar = CCh;
+            alias Win_Lpcstr = Win_Cchar*;
+            fn void* get(void* h, Win_Lpcstr name) => null;
+            fn void* sym(ZString name)
+            {
+                return get(null, (Win_Lpcstr)name);
+            }
+            """);
+    }
+
+    public void testTernaryFloatAliasCastsToInt()
+    {
+        // gfx_macos.c3: `(int)point.x` with CGFloat = ARCH_64_BIT ??? double : float.
+        assertNoErrors("""
+            module test;
+            alias CGFloat = env::ARCH_64_BIT ??? double : float;
+            struct CGPoint { CGFloat x; CGFloat y; }
+            fn int[<2>] mouse(CGPoint point)
+            {
+                return { (int)point.x, (int)point.y };
+            }
+            """);
+    }
+
+    public void testFixedLengthSplatFillsSlots()
+    {
+        // gfx_macos.c3: `...size` with GfxSize = int[<2>] fills `w` and `h`.
+        assertNoErrors("""
+            module test;
+            alias Size = int[<2>];
+            enum Format { RGBA8, BGRA8 }
+            fn void copy(char* dst, int w, int h, Format dst_format, char* src, Format src_format, void* func) {}
+            fn void* image(int w, int h, void* rep = null) => null;
+            fn void main(Size size, char* data, Format format)
+            {
+                int[2] arr = { 1, 2 };
+                copy(data, ...size, RGBA8, data, format, null);
+                void* img = image(...size, data);
+                void* img2 = image(...arr);
+            }
+            """);
+    }
+
+    public void testFunctionPointerAliasAcceptsNullAndVoidPointerCast()
+    {
+        // gfx_macos.c3: `null` for a fn-alias parameter, `(Proc)void_ptr`.
+        assertNoErrors("""
+            module test;
+            alias ConvertFn = fn void(char* dst, char* src, sz count);
+            alias CreateProc = fn int(void* instance, void* info);
+            fn void copy(char* dst, ConvertFn func) {}
+            fn void main(char* data, void* sym)
+            {
+                copy(data, null);
+                ConvertFn f = null;
+                CreateProc proc = (CreateProc)sym;
+            }
+            """);
+    }
+
+    public void testInlineConstsetOverTernaryAliasPassesToBacking()
+    {
+        // gfx_macos.c3: NSOpenGLContextParameter is `inline NSInteger`, and
+        // NSInteger is `ARCH_64_BIT ??? long : int`.
+        assertNoErrors("""
+            module test;
+            alias NSInteger = env::ARCH_64_BIT ??? long : int;
+            constset ContextParameter : inline NSInteger { SWAP_INTERVAL = 222, SURFACE_OPACITY = 236 }
+            fn void set_values(void* context, int* vals, NSInteger param) {}
+            fn void main(int interval)
+            {
+                set_values(null, &interval, ContextParameter.SWAP_INTERVAL);
+            }
+            """);
+    }
+
+    public void testTypedIntegerConstantNarrowsWhenItFits()
+    {
+        // gfx_macos.c3: `const uint UC_KEY_ACTION_DOWN = 0;` to a `ushort`.
+        assertNoErrors("""
+            module test;
+            const uint ACTION_DOWN = 0;
+            const uint NO_DEAD_KEYS_BIT = 0;
+            const uint NO_DEAD_KEYS_MASK = 1 << NO_DEAD_KEYS_BIT;
+            fn int translate(ushort action, uint opts) => 0;
+            fn void main()
+            {
+                int s = translate(ACTION_DOWN, NO_DEAD_KEYS_MASK);
+                ushort u = ACTION_DOWN;
+            }
+            """);
+    }
+
+    public void testCatchNarrowedArgumentKeepsCallPlain()
+    {
+        // gfx_macos.c3: `win` is narrowed by `if (catch win) return false;`,
+        // so `drop(win, ...)` returns a plain bool.
+        assertNoErrors("""
+            module test;
+            struct Win { int x; }
+            fn Win*? fetch() => null;
+            fn bool drop(Win* win, int t) => true;
+            fn bool perform()
+            {
+                Win*? win = fetch();
+                if (catch win) return false;
+                if (win.x > 0) return drop(win, 1);
+                return drop(win, 2);
+            }
+            """);
+    }
+
+    public void testGenericModuleParamTypeIsNotCheckedAgainstOtherType()
+    {
+        // gfx_macos.c3: `stack.push_all({...})` on FixedList{int, 40}, with
+        // `fn void FixedList.push_all(&self, Type[] array)`. A type that is
+        // also named `Type` elsewhere must not be used for the check.
+        myFixture.addFileToProject("other.c3", """
+            module other;
+            struct Type { int a; }
+            """);
+        myFixture.addFileToProject("fixedlist.c3", """
+            module test::fixedlist <Type, MAX_SIZE>;
+            struct FixedList { Type[MAX_SIZE] entries; sz size; }
+            fn void FixedList.push_all(&self, Type[] array) {}
+            fn void FixedList.push(&self, Type value) {}
+            """);
+        assertNoErrors("""
+            module test;
+            import test::fixedlist, other;
+            constset Attr : inline int { COLOR_SIZE = 8, ALPHA_SIZE = 11 }
+            fn void main(int bits)
+            {
+                FixedList{int, 40} stack;
+                stack.push_all({ Attr.COLOR_SIZE, bits, Attr.ALPHA_SIZE, 8 });
+                stack.push(bits);
+            }
+            """);
+    }
+
+    public void testScalarCastToVectorOk()
+    {
+        assertNoErrors("""
+            module test;
+            struct Settings { int[<4>] rgba_size; }
+            fn void main()
+            {
+                Settings s = { .rgba_size = (int[<4>])8 };
+                float[<2>] f = (float[<2>])1.5;
+            }
+            """);
+    }
+
+    public void testGlobalFromOtherFileHasFieldTypes()
+    {
+        // gfx.c3: `_gfx.root = null;` with `_gfx` declared in another file.
+        myFixture.addFileToProject("state.c3", """
+            module test;
+            struct Node { int x; }
+            struct Context { Node* root; }
+            Context _ctx;
+            """);
+        assertNoErrors("""
+            module test;
+            fn void reset()
+            {
+                _ctx.root = null;
+            }
+            """);
+    }
+
+    public void testTypelessMethodReceiverFieldChain()
+    {
+        // gfx.c3: `win.internal.flags` where `win` is the typeless `&win`
+        // receiver and several structs have `internal` and `flags` fields.
+        assertNoErrors("""
+            module test;
+            struct WindowFlags { bool resizable; }
+            struct OtherFlags { int bits; }
+            struct WindowInternal { WindowFlags flags; }
+            struct OtherInternal { OtherFlags flags; }
+            struct Window { WindowInternal internal; }
+            struct Other { OtherInternal internal; }
+            fn void set_flags(Window* w, WindowFlags flags, WindowFlags old) {}
+            fn void Window.apply(&win, WindowFlags flags)
+            {
+                set_flags(win, flags, win.internal.flags);
             }
             """);
     }
@@ -1829,6 +2107,16 @@ public class TypeCheckTest extends BasePlatformTestCase
             }
         }
         assertTrue("Unexpected type errors, got: " + typeErrors, typeErrors.isEmpty());
+    }
+
+    private void assertNoErrors(@NotNull String code)
+    {
+        List<HighlightInfo> errors = new ArrayList<>();
+        for (HighlightInfo info : check(code))
+        {
+            if (info.getSeverity() == HighlightSeverity.ERROR) errors.add(info);
+        }
+        assertTrue("Unexpected errors, got: " + errors, errors.isEmpty());
     }
 
     private static @NotNull List<HighlightInfo> errorsWithText(@NotNull List<HighlightInfo> highlights, @NotNull String textPart)

@@ -144,6 +144,7 @@ SHEBANG_COMMENT = "#!" .*
     "$exec" { return C3Types.KW_CT_EXEC; }
     "$expand" { return C3Types.KW_CT_EXPAND; }
     "$feat" {return C3Types.KW_CT_FEATURE; }
+    "$featdef" { return C3Types.KW_CT_FEATDEF; }
     "$for" { return C3Types.KW_CT_FOR; }
     "$foreach" { return C3Types.KW_CT_FOREACH; }
     "$if" { return C3Types.KW_CT_IF; }

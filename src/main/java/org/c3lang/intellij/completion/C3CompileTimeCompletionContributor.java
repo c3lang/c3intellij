@@ -25,7 +25,7 @@ public final class C3CompileTimeCompletionContributor extends CompletionProvider
 		"$assert", "$case", "$default", "$defined",
 		"$echo", "$else", "$embed", "$exec",
 		"$expand", "$endfor", "$endforeach", "$endif",
-		"$endswitch", "$eval", "$error", "$feat", "$for",
+		"$endswitch", "$eval", "$error", "$feat", "$featdef", "$for",
 		"$foreach", "$if", "$include", "$reflect", "$stringify",
 		"$switch", "$vaarg", "$Typefrom", "$Typeof"
 	);

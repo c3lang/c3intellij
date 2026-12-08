@@ -101,7 +101,8 @@ public abstract class C3ConstdefConstantMixinImpl extends C3StubBasedPsiElementB
 	{
 		C3ConstdefDeclaration constdefDeclaration = PsiTreeUtil.getParentOfType(this, C3ConstdefDeclaration.class);
 		if (constdefDeclaration == null) throw new IllegalStateException("No C3ConstdefDeclaration parent for " + getText());
-		return constdefDeclaration.getTypeName().getFqName();
+		FullyQualifiedName typeName = constdefDeclaration.getTypeName().getFqName();
+		return new FullyQualifiedName(typeName.getModule(), typeName.getName() + "." + getNameIdent());
 	}
 
 }

@@ -712,6 +712,22 @@ public final class TypeCanonicalizer
      */
     private static @Nullable String evaluateComptimeAlias(@Nullable C3Expr expr)
     {
+        // `alias CGFloat = env::ARCH_64_BIT ??? double : float;` and
+        // `alias CChar = $$C_CHAR_IS_SIGNED ??? ichar : char;`: the condition
+        // is target dependent, so take the first branch. Both branches are
+        // the same kind of type (float/float, integer/integer), which is
+        // what casts and conversions care about.
+        if (expr instanceof org.c3lang.intellij.psi.C3TernaryExpr ternary
+            && ternary.getNode().findChildByType(org.c3lang.intellij.psi.C3Types.CT_TERNARY) != null
+            && ternary.getExprList().size() == 3)
+        {
+            C3Expr branch = ternary.getExprList().get(1);
+            if (branch instanceof C3TypeExpr typeExpr && typeExpr.getType() != null)
+            {
+                return TypeChecker.normalize(typeExpr.getType().getText());
+            }
+            return evaluateComptimeAlias(branch);
+        }
         if (!(expr instanceof C3CallExpr call)) return null;
         C3CallExprTail tail = call.getCallExprTail();
         if (tail == null || tail.getCallInvocation() == null) return null;

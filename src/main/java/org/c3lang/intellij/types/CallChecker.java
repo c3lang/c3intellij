@@ -8,6 +8,9 @@ import com.intellij.openapi.project.Project;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiReference;
 import com.intellij.psi.util.PsiTreeUtil;
+import org.c3lang.intellij.psi.C3GenericDecl;
+import org.c3lang.intellij.psi.C3ModuleParam;
+import org.c3lang.intellij.psi.C3ModuleSection;
 import org.c3lang.intellij.C3Util;
 import org.c3lang.intellij.index.InterfaceService;
 import org.c3lang.intellij.psi.C3AccessIdent;
@@ -90,6 +93,80 @@ public final class CallChecker
 
         List<ArgInfo> args = buildArgs(tail.getCallInvocation());
         match(call, callee, signature, startIndex, args, holder);
+    }
+
+    /**
+     * The declared type of the parameter {@code argExpr} is passed to, or
+     * {@code null} when the call or the parameter cannot be determined.
+     * Follows the same positional / named / variadic binding as the check.
+     */
+    public static @Nullable String expectedParameterType(@NotNull C3Expr argExpr)
+    {
+        if (!(argExpr.getParent() instanceof C3Arg arg)) return null;
+        C3CallInvocation invocation = PsiTreeUtil.getParentOfType(arg, C3CallInvocation.class);
+        if (invocation == null || !(invocation.getParent() instanceof C3CallExprTail tail)) return null;
+        if (!(tail.getParent() instanceof C3CallExpr call)) return null;
+        Callee callee;
+        try
+        {
+            callee = resolveCallee(call, tail);
+        }
+        catch (Exception e)
+        {
+            return null;
+        }
+        if (callee == null || callee.callable == null) return null;
+        Signature signature = buildSignature(callee.callable);
+        List<ParamInfo> params = signature.params;
+        int startIndex = 0;
+        if (callee.ownerText != null && !callee.staticReceiver && !params.isEmpty()
+            && InterfaceService.firstParameterMatchesOwner(signature.paramTypes, signature.parameterList, callee.ownerText))
+        {
+            startIndex = 1;
+        }
+        int vaargIndex = -1;
+        for (int i = startIndex; i < params.size(); i++)
+        {
+            if (params.get(i).vaarg)
+            {
+                vaargIndex = i;
+                break;
+            }
+        }
+        int positionalCount = 0;
+        for (ArgInfo info : buildArgs(invocation))
+        {
+            if (info.splat)
+            {
+                if (info.splatWidth() > 0) positionalCount += info.splatWidth();
+                continue;
+            }
+            if (info.named)
+            {
+                if (info.arg != arg) continue;
+                int index = info.name != null ? findParam(params, startIndex, info.name) : -1;
+                return index < 0 ? null : index == vaargIndex ? params.get(index).vaargElement : params.get(index).typeText;
+            }
+            ParamInfo slot = null;
+            int seen = 0;
+            for (int i = startIndex; i < params.size(); i++)
+            {
+                if (i == vaargIndex) break; // later parameters are named-only
+                if (seen == positionalCount)
+                {
+                    slot = params.get(i);
+                    break;
+                }
+                seen++;
+            }
+            if (info.arg == arg)
+            {
+                if (slot != null) return slot.typeText;
+                return vaargIndex >= 0 ? params.get(vaargIndex).vaargElement : null;
+            }
+            positionalCount++;
+        }
+        return null;
     }
 
     // ------------------------------------------------------------------
@@ -243,7 +320,11 @@ public final class CallChecker
         int positionalCount = 0;
         for (ArgInfo arg : args)
         {
-            if (arg.splat) continue;
+            if (arg.splat)
+            {
+                if (arg.splatWidth() > 0) positionalCount += arg.splatWidth();
+                continue;
+            }
             if (arg.named)
             {
                 if (arg.name == null) continue;
@@ -260,7 +341,7 @@ public final class CallChecker
             int seen = 0;
             for (int i = startIndex; i < params.size(); i++)
             {
-                if (i == vaargIndex) continue;
+                if (i == vaargIndex) break; // later parameters are named-only
                 if (seen == positionalCount)
                 {
                     slot = params.get(i);
@@ -387,7 +468,11 @@ public final class CallChecker
         int positional = 0;
         for (ArgInfo arg : args)
         {
-            if (arg.splat) continue;
+            if (arg.splat)
+            {
+                if (arg.splatWidth() > 0) positional += arg.splatWidth();
+                continue;
+            }
             if (arg.named)
             {
                 if (arg.name != null && !paramNames.contains(arg.name)) return false;
@@ -578,6 +663,37 @@ public final class CallChecker
         final boolean splat;
         final @Nullable C3Expr expr;
         final @NotNull PsiElement anchor;
+        private int splatWidth = -2;
+
+        /**
+         * How many positional slots a `...expr` splat fills: the length of a
+         * fixed-size array or vector (`...size` with `int[<2>] size` fills
+         * two), or -1 when unknown (slices, `...$vaarg`, untyped).
+         */
+        int splatWidth()
+        {
+            if (splatWidth == -2) splatWidth = computeSplatWidth();
+            return splatWidth;
+        }
+
+        private int computeSplatWidth()
+        {
+            if (!splat || expr == null || isVaargForward(expr)) return -1;
+            try
+            {
+                InferredType type = TypeChecker.infer(expr);
+                if (type == null) return -1;
+                String resolved = TypeCanonicalizer.resolveCastType(
+                    type.getName(), expr.getProject(), org.c3lang.intellij.psi.ModuleName.from(expr));
+                TypeChecker.VectorInfo info = TypeChecker.parseVector(resolved);
+                if (info == null) info = TypeChecker.parseArray(resolved);
+                return info != null && info.size >= 0 && info.size <= 64 ? (int) info.size : -1;
+            }
+            catch (Exception e)
+            {
+                return -1;
+            }
+        }
 
         ArgInfo(@NotNull C3Arg arg, @Nullable String name, boolean named, boolean splat, @Nullable C3Expr expr, @NotNull PsiElement anchor)
         {
@@ -634,6 +750,7 @@ public final class CallChecker
     {
         List<ParamInfo> result = new ArrayList<>();
         if (list == null) return result;
+        java.util.Set<String> moduleGenerics = moduleGenericParams(list);
         for (C3ParamDecl decl : list.getParamDeclList())
         {
             C3Parameter parameter = decl.getParameter();
@@ -642,6 +759,11 @@ public final class CallChecker
             if (name != null) name = name.replaceAll("^[#$@]+", "");
             boolean vaarg = parameter.getNode().findChildByType(C3Types.ELLIPSIS) != null;
             String typeText = parameter.getType() != null ? parameter.getType().getText() : null;
+            // `Type[] array` in `module fixedlist <Type, MAX_SIZE>`: the type
+            // depends on the instantiation (FixedList{int, 40}), which is not
+            // substituted here, so the argument is not checked against it.
+            boolean genericDependent = typeText != null && mentionsAny(typeText, moduleGenerics);
+            if (genericDependent) typeText = null;
             // A bare `...` default (`cmp = ...`) leaves the parameter unset:
             // it is optional even though there is no value expression.
             boolean hasDefault = decl.getExpr() != null || hasEllipsisDefault(decl);
@@ -650,7 +772,7 @@ public final class CallChecker
                 typeText,
                 !hasDefault && !vaarg,
                 vaarg,
-                vaarg ? (typeText != null ? typeText : "any") : null));
+                vaarg && !genericDependent ? (typeText != null ? typeText : "any") : null));
         }
         return result;
     }
@@ -717,6 +839,35 @@ public final class CallChecker
     }
 
     /**
+     * Generic parameter names of the module section declaring {@code list}:
+     * {@code Type} and {@code MAX_SIZE} for {@code module x <Type, MAX_SIZE>}.
+     */
+    private static @NotNull java.util.Set<String> moduleGenericParams(@NotNull PsiElement list)
+    {
+        C3ModuleSection section = PsiTreeUtil.getParentOfType(list, C3ModuleSection.class);
+        if (section == null || section.getModule() == null) return java.util.Set.of();
+        C3GenericDecl generic = section.getModule().getGenericDecl();
+        if (generic == null || generic.getModuleParams() == null) return java.util.Set.of();
+        java.util.Set<String> names = new java.util.HashSet<>();
+        for (C3ModuleParam param : generic.getModuleParams().getModuleParamList())
+        {
+            names.add(param.getText().strip());
+        }
+        return names;
+    }
+
+    private static boolean mentionsAny(@NotNull String typeText, @NotNull java.util.Set<String> names)
+    {
+        if (names.isEmpty()) return false;
+        java.util.regex.Matcher words = java.util.regex.Pattern.compile("[A-Za-z_][A-Za-z_0-9]*").matcher(typeText);
+        while (words.find())
+        {
+            if (names.contains(words.group())) return true;
+        }
+        return false;
+    }
+
+    /**
      * A variadic forward (`...$vaarg`): passes the caller's
      * variadics into the callee's `...`, not into a positional slot.
      * (`$vasplat`/`$vaexpr` were removed in C3 0.8.)
@@ -777,7 +928,28 @@ public final class CallChecker
         {
             if (arg.splat)
             {
-                splatSeen = true;
+                int width = arg.splatWidth();
+                if (width < 0)
+                {
+                    splatSeen = true;
+                    continue;
+                }
+                // A fixed-length splat fills `width` positional slots.
+                for (int k = 0; k < width; k++)
+                {
+                    int seen = 0;
+                    for (int i = startIndex; i < params.size(); i++)
+                    {
+                        if (i == vaargIndex) break; // later parameters are named-only
+                        if (seen == positionalCount)
+                        {
+                            filled[i] = true;
+                            break;
+                        }
+                        seen++;
+                    }
+                    positionalCount++;
+                }
                 continue;
             }
             if (arg.named)
@@ -809,7 +981,7 @@ public final class CallChecker
             int seen = 0;
             for (int i = startIndex; i < params.size(); i++)
             {
-                if (i == vaargIndex) continue;
+                if (i == vaargIndex) break; // later parameters are named-only
                 if (seen == positionalCount)
                 {
                     slot = params.get(i);

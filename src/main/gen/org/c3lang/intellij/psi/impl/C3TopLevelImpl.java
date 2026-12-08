@@ -76,6 +76,12 @@ public class C3TopLevelImpl extends C3PsiElementImpl implements C3TopLevel {
 
   @Override
   @Nullable
+  public C3CtFeatdefDecl getCtFeatdefDecl() {
+    return findChildByClass(C3CtFeatdefDecl.class);
+  }
+
+  @Override
+  @Nullable
   public C3CtIncludeStmt getCtIncludeStmt() {
     return findChildByClass(C3CtIncludeStmt.class);
   }

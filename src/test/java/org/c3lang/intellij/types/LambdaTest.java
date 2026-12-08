@@ -249,6 +249,40 @@ public class LambdaTest extends BasePlatformTestCase
         assertEquals("Expected one error, got: " + errors, 1, errors.size());
     }
 
+    public void testTypeofOuterParamInSignatureAndShadowedParamOk()
+    {
+        // math.c3 `is_approx`: `$Typeof(x)` only takes the type (no capture),
+        // and the lambda's own `eps` shadows the macro's `eps` in the body.
+        List<HighlightInfo> errors = errorsWithText(check("""
+            module test;
+            macro bool is_approx(x, y, eps)
+            {
+                return fn bool($Typeof(x) a, $Typeof(y) b, $Typeof(eps) eps)
+                {
+                    if (a == b) return true;
+                    return a - b <= eps;
+                }(x, y, eps);
+            }
+            """), "Cannot capture");
+        assertEmpty(errors.toString(), errors);
+    }
+
+    public void testOuterParamInLambdaBodyStillCaptureError()
+    {
+        List<HighlightInfo> errors = errorsWithText(check("""
+            module test;
+            macro bool same(x, y)
+            {
+                return fn bool($Typeof(x) a)
+                {
+                    return a == y;
+                }(x);
+            }
+            """), "Cannot capture");
+        assertEquals(errors.toString(), 1, errors.size());
+        assertTrue(errors.toString(), errors.get(0).getDescription().contains("'y'"));
+    }
+
     private @NotNull List<HighlightInfo> check(@NotNull String code)
     {
         myFixture.configureByText("main.c3", code);

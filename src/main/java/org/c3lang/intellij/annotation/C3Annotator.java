@@ -23,6 +23,7 @@ public class C3Annotator implements Annotator
         }
 
         org.c3lang.intellij.C3Annotator.INSTANCE.annotate(element, holder);
+        FeatureChecks.annotate(element, holder);
     }
 
     @SuppressWarnings("unused")

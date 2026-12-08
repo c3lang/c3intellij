@@ -110,18 +110,28 @@ public final class DocCommentAnnotator
 	{
 		ArrayList<String> args = new ArrayList<>();
 		boolean is_function = false;
+		// Only a function or macro has parameters to check against; for
+		// anything else (or nothing found) the tags are left unchecked.
+		boolean checkNames = true;
 		PsiElement declaration = findDocumentedDeclaration(element);
-		if (declaration != null)
+		if (declaration instanceof C3FuncDefinition d)
 		{
-			if (declaration instanceof C3FuncDefinition d)
-			{
-				is_function = true;
-				addParameters(args, d.getFuncDef().getFnParameterList().getParameterList());
-			}
-			else if (declaration instanceof C3MacroDefinition d)
-			{
-				addParameters(args, d.getMacroParams().getParameterList());
-			}
+			is_function = true;
+			addParameters(args, d.getFuncDef().getFnParameterList().getParameterList());
+		}
+		else if (declaration instanceof C3FuncDef d)
+		{
+			// Interface methods: `fn void log(...);` inside an interface body.
+			is_function = true;
+			addParameters(args, d.getFnParameterList().getParameterList());
+		}
+		else if (declaration instanceof C3MacroDefinition d)
+		{
+			addParameters(args, d.getMacroParams().getParameterList());
+		}
+		else
+		{
+			checkNames = false;
 		}
 
 		Pattern pattern = Pattern.compile(
@@ -148,7 +158,7 @@ public final class DocCommentAnnotator
 
 			if (name != null)
 			{
-				if (!args.contains(name) && !args.contains(stripParamPrefix(name)))
+				if (checkNames && !args.contains(name) && !args.contains(stripParamPrefix(name)))
 				{
 					TextRange range = TextRange.create(commentStart + matcher.start(), commentStart + matcher.end());
 					holder.newAnnotation(HighlightSeverity.ERROR, "There is no argument named '" + name + "' in this " + (is_function ? "function." : "macro.")).range(range).create();
@@ -192,7 +202,7 @@ public final class DocCommentAnnotator
 	{
 		if (element instanceof C3TopLevel)
 		{
-			return element.getFirstChild();
+			return firstDeclarationChild(element);
 		}
 		if (element instanceof C3DefaultModuleSection || element instanceof C3ModuleSection)
 		{
@@ -200,11 +210,21 @@ public final class DocCommentAnnotator
 			{
 				if (child instanceof C3TopLevel)
 				{
-					return child.getFirstChild();
+					return firstDeclarationChild(child);
 				}
 			}
 		}
 		return element;
+	}
+
+	/** The declaration in a top-level item, past leading keywords such as {@code extern}. */
+	private static @Nullable PsiElement firstDeclarationChild(@NotNull PsiElement topLevel)
+	{
+		for (PsiElement child = topLevel.getFirstChild(); child != null; child = child.getNextSibling())
+		{
+			if (child instanceof C3PsiElement) return child;
+		}
+		return topLevel.getFirstChild();
 	}
 
 	private static void mark(AnnotationHolder holder, int start, int end, TextAttributesKey highlight)

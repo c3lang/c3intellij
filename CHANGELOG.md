@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-08
+- Supporting $featdef
+- `@param` etc work correctly in interfaces now.
+- Lambda checks would incorrectly tag `$Typeof` as needing a closure.
+- `accepts_float(float_value * 0.1)` would incorrectly be tagged as an error.
+- `(int[<4>])8` was flagged as an error.
+- `@weak` wasn't accepted on typedefs.
+- Aliases weren't correctly resolved.
+- Splat arguments weren't expanded correctly.
+
 ## [0.3.0] - 2026-12-07
 - Semantic type checker: alias/typedef chain resolution, vectors, `any`, `typeid`, Optional narrowing, casts, `usz`/`isz`, pointers incl. `void*` arithmetic, arrays/slices, `$typeof`/`$typefrom` and opaque comptime parameters.
 - Call and macro verification: arity, named arguments, typed parameters, trailing `@body` blocks, `@deprecated`/`@nodiscard` warnings and duplicate detection.

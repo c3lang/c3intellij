@@ -12,6 +12,8 @@ public final class C3CompletionContributor extends CompletionContributor
 	{
 		var pattern = psiElement();
 
+		// First: inside a feature list it is the only contributor (stopHere).
+		extend(CompletionType.BASIC, pattern, C3FeatureCompletionContributor.INSTANCE);
 		extend(CompletionType.BASIC, pattern, FunctionCompletionContributor.INSTANCE);
 		extend(CompletionType.BASIC, pattern, TypeCompletionContributor.INSTANCE);
 		extend(CompletionType.BASIC, pattern, ImportCompletionContributor.INSTANCE);

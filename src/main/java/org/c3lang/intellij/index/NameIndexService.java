@@ -13,10 +13,16 @@ import org.c3lang.intellij.psi.C3PsiElement;
 import org.c3lang.intellij.psi.ModuleName;
 import org.jetbrains.annotations.NotNull;
 
+import com.intellij.psi.util.CachedValueProvider;
+import com.intellij.psi.util.CachedValuesManager;
+import com.intellij.psi.util.PsiModificationTracker;
+
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class NameIndexService
 {
@@ -26,12 +32,43 @@ public final class NameIndexService
     {
     }
 
+    /**
+     * Name index keys grouped by their last segment (after the final
+     * {@code ::} or {@code .}): {@code std::io::File.open} is under
+     * {@code open}. Every lookup here matches on a whole last segment, so
+     * this replaces a scan of all keys (thousands with the stdlib) per
+     * resolve. Rebuilt when PSI changes.
+     */
+    private static @NotNull Map<String, List<String>> keysByLastSegment(@NotNull Project project)
+    {
+        return CachedValuesManager.getManager(project).getCachedValue(project, () ->
+        {
+            Map<String, List<String>> map = new HashMap<>();
+            for (String key : StubIndex.getInstance().getAllKeys(NameIndex.KEY, project))
+            {
+                map.computeIfAbsent(lastSegment(key), k -> new ArrayList<>(1)).add(key);
+            }
+            return CachedValueProvider.Result.create(map, PsiModificationTracker.getInstance(project));
+        });
+    }
+
+    static @NotNull String lastSegment(@NotNull String name)
+    {
+        int index = Math.max(name.lastIndexOf(':'), name.lastIndexOf('.'));
+        return index >= 0 ? name.substring(index + 1).strip() : name.strip();
+    }
+
+    private static @NotNull List<String> candidateKeys(@NotNull String name, @NotNull Project project)
+    {
+        return keysByLastSegment(project).getOrDefault(lastSegment(name), List.of());
+    }
+
     @NotNull
     public Collection<C3FullyQualifiedNamePsiElement> findByNameEndsWith(@NotNull String name, @NotNull Project project)
     {
         List<C3FullyQualifiedNamePsiElement> result = new ArrayList<>();
         if (DumbService.isDumb(project)) return result;
-        for (String key : StubIndex.getInstance().getAllKeys(NameIndex.KEY, project))
+        for (String key : candidateKeys(name, project))
         {
             if (endsWithName(key, name))
             {
@@ -79,7 +116,9 @@ public final class NameIndexService
             typeName = typeName.substring(0, parenIndex).trim();
         }
 
-        for (String key : StubIndex.getInstance().getAllKeys(NameIndex.KEY, project))
+        for (String key : methodName != null
+            ? candidateKeys(methodName, project)
+            : StubIndex.getInstance().getAllKeys(NameIndex.KEY, project))
         {
             if (suffix != null && !key.endsWith(suffix) && (methodName == null || !key.endsWith("::" + methodName))) continue;
             for (C3PsiElement element : getElementsByName(key, project))
@@ -88,7 +127,8 @@ public final class NameIndexService
                 if (callable.getType() != null)
                 {
                     String targetTypeName = callable.getType().getValue();
-                    if (targetTypeName.equals(typeName) || targetTypeName.equals(type.getFullName()))
+                    if ((targetTypeName.equals(typeName) || targetTypeName.equals(type.getFullName()))
+                        && !ownsOtherTypeOfThatName(callable, type, typeName, project))
                     {
                         if (suffix == null || callable.getFqName().getName().endsWith(suffix))
                         {
@@ -108,6 +148,34 @@ public final class NameIndexService
             }
         }
         return result;
+    }
+
+    /**
+     * A method `RipeMd.transform` in a module that declares its own `RipeMd`
+     * extends that type, not a same-named `RipeMd` of another module: the
+     * bare receiver name matches by text only. Applies when the wanted type
+     * is known to be declared in its module.
+     */
+    private static boolean ownsOtherTypeOfThatName(
+            @NotNull C3CallablePsiElement callable,
+            @NotNull org.c3lang.intellij.psi.FullyQualifiedName type,
+            @NotNull String typeName,
+            @NotNull Project project)
+    {
+        try
+        {
+            ModuleName wanted = type.getModule();
+            ModuleName own = callable.getFqName().getModule();
+            if (wanted == null || own == null || wanted.equals(own)) return false;
+            if (typeName.contains("::")) return false;
+            return org.c3lang.intellij.types.TypeCanonicalizer.isDeclaredInItsModule(
+                    new org.c3lang.intellij.psi.FullyQualifiedName(own, typeName), project)
+                && org.c3lang.intellij.types.TypeCanonicalizer.isDeclaredInItsModule(type, project);
+        }
+        catch (Exception e)
+        {
+            return false;
+        }
     }
 
     @NotNull
@@ -139,7 +207,7 @@ public final class NameIndexService
 
         List<C3FullyQualifiedNamePsiElement> result = new ArrayList<>();
         if (DumbService.isDumb(project)) return result;
-        for (String key : StubIndex.getInstance().getAllKeys(NameIndex.KEY, project))
+        for (String key : candidateKeys(nameIdent, project))
         {
             String normalizedKey = new ModuleName(key).getValue();
             if (normalizedKey.equals(target) || normalizedKey.endsWith("::" + target))

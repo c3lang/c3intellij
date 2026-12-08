@@ -1557,13 +1557,25 @@ public class C3Annotator implements Annotator
         }
 
         PsiElement lambda = enclosingLambda(pathIdent);
+        // A name in a lambda signature type (`$Typeof(x) a`) is evaluated in
+        // the enclosing context: it captures nothing, so it is checked as
+        // if outside the lambda.
+        if (lambda != null && isComptimeSignatureUse(pathIdent, lambda)) lambda = null;
         if (lambda != null)
         {
             PsiElement reference = referenceInsideLambda(pathIdent, name, lambda);
+            if (reference instanceof C3ParamDecl)
+            {
+                // The lambda's own parameter, possibly shadowing an outer
+                // one of the same name: the outer walk below must not see it.
+                annotationHolder.newSilentAnnotation(HighlightSeverity.TEXT_ATTRIBUTES)
+                    .textAttributes(C3SyntaxHighlighter.PARAMETER_KEY).range(nameElement).create();
+                return;
+            }
             if (reference != null)
             {
-                // Resolves within the lambda (own local, own parameter): a
-                // normal highlight below, never a capture.
+                // Resolves within the lambda (own local): a normal
+                // highlight below, never a capture.
             }
             else if (matchesOuterParamOrBinding(pathIdent, name, lambda))
             {
@@ -1729,6 +1741,11 @@ public class C3Annotator implements Annotator
     private static @Nullable PsiElement referenceInsideLambda(
             @NotNull C3PathIdent pathIdent, @NotNull String name, @NotNull PsiElement lambda)
     {
+        // The lambda's own parameter shadows an outer one of the same name
+        // (`$Typeof(eps) eps` in a macro that also has `eps`). A use in the
+        // signature types still names the outer one, which is no capture.
+        C3ParamDecl ownParam = ownLambdaParam(lambda, name);
+        if (ownParam != null && !isComptimeSignatureUse(pathIdent, lambda)) return ownParam;
         try
         {
             PsiReference reference = pathIdent.getReference();
@@ -1822,15 +1839,16 @@ public class C3Annotator implements Annotator
 
     /**
      * Whether the use sits in a lambda signature type (parameter or return
-     * type) and names a `#`-macro-parameter: folded in the macro's context
-     * before lambda analysis (verified against {@code c3c}, which accepts
-     * `$typeof(#array[0])` in a parameter type but rejects any body use).
-     * Default values are runtime expressions, so only declared types count.
+     * type), e.g. {@code $Typeof(x)} or {@code $typeof(#array[0])}: types
+     * are folded in the enclosing context before lambda analysis, so naming
+     * an outer variable there only takes its type and captures nothing
+     * (c3c accepts it, but rejects any body use). Default values are
+     * runtime expressions, so only declared types count.
      */
     private static boolean isComptimeSignatureUse(@NotNull C3PathIdent pathIdent, @NotNull PsiElement lambda)
     {
         String name = pathIdent.getNameIdent();
-        if (name == null || !name.startsWith("#")) return false;
+        if (name == null) return false;
         C3LambdaDecl decl = null;
         if (lambda instanceof C3LambdaDeclExpr full) decl = full.getLambdaDecl();
         else if (lambda instanceof C3LambdaDeclShortExpr shortExpr) decl = shortExpr.getLambdaDecl();
@@ -1844,6 +1862,21 @@ public class C3Annotator implements Annotator
         C3Parameter parameter = paramDecl.getParameter();
         return parameter != null && parameter.getType() != null
             && PsiTreeUtil.isAncestor(parameter.getType(), pathIdent, false);
+    }
+
+    private static @Nullable C3ParamDecl ownLambdaParam(@NotNull PsiElement lambdaExpr, @NotNull String name)
+    {
+        C3LambdaDecl decl = null;
+        if (lambdaExpr instanceof C3LambdaDeclExpr full) decl = full.getLambdaDecl();
+        else if (lambdaExpr instanceof C3LambdaDeclShortExpr shortExpr) decl = shortExpr.getLambdaDecl();
+        if (decl == null || decl.getFnParameterList() == null
+            || decl.getFnParameterList().getParameterList() == null) return null;
+        for (C3ParamDecl paramDecl : decl.getFnParameterList().getParameterList().getParamDeclList())
+        {
+            C3Parameter parameter = paramDecl.getParameter();
+            if (parameter != null && name.equals(parameter.getNameIdent())) return paramDecl;
+        }
+        return null;
     }
 
     private static boolean lambdaParamMatches(@NotNull PsiElement lambdaExpr, @NotNull String name)
